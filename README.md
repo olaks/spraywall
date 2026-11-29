@@ -122,11 +122,6 @@ longer on a phone), and every hold you mark is kept for the next problem.
 - **Long-press a faint outline** that isn't a hold (a patch of wall, or a
   piece of a hold) to delete it. You can undo. A hold a problem has marked
   can't be deleted.
-
-To clean up a photo's holds in one go, open **⋮ → Holds** on the wall (with
-several photos, choose **Edit holds** on one in the list). Holds the app found by itself are yellow. Tap a
-hold to fix its outline or delete it, tap bare wall to add a hold there, or
-use **Draw** to outline one by finger. Tap **Save** when you're done.
 - **Tap a mark** to select it. Tap another role to change its colour, drag it
   to move it, drag its handles to adjust the outline, or use the trash button
   to delete it (you can undo).
@@ -136,6 +131,12 @@ use **Draw** to outline one by finger. Tap **Save** when you're done.
   doesn't start on the selected mark pans the photo.
 - With several photos, **switch between them** using the thumbnail strip. It
   shows how many holds of each role you've marked on each photo.
+
+To clean up a photo's holds in one go, open **⋮ → Holds** on the wall (with
+several photos, choose **Edit holds** on one in the list). Holds the app found
+by itself are yellow. Tap a hold to fix its outline or delete it, tap bare
+wall to add a hold there, or use **Draw** to outline one by finger. Tap
+**Save** when you're done.
 
 Tap **Save** and give the problem a name, a grade (or leave it ungraded while
 it's a project), an optional description, and the date it was set.
