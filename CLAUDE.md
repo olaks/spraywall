@@ -128,7 +128,7 @@ state on screen, or spin on a progress indicator.
 ### Database
 
 Schema v3 (v1 shipped in v1.0.0; v2 adds hold outlines, ADR 0002, and
-shipped in v1.1.0; v3, unreleased, records holds, ADR 0004). A schema
+shipped in v1.1.0; v3 records holds, ADR 0004, and shipped in v1.2.0). A schema
 version is frozen once a release carries it — compare against the newest `v*`
 tag. An unreleased version may be amended in place,
 re-dumping its schema; a released one only moves forward with a migration step
