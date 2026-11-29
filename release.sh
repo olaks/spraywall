@@ -52,8 +52,9 @@ Manual checklist (spec: Testing Decisions):
   [ ] Linux: picking a wall photo from a file works
   [ ] Marks look right on the sample wall photo
   [ ] Hold outlines on the sample wall, on Android and the web: a tap on a
-      coloured hold traces it with no visible wait; a pale hold gives a
-      circle; zoomed in on a small hold, the outline follows its edge
+      coloured hold traces it with no visible wait; a pale hold traces
+      roughly or gives a circle, never a speck; zoomed in on a small
+      hold, the outline follows its edge
   [ ] Outline fix-up on a phone: a selected outline's point handles are easy
       to grab without moving the whole mark; drag one, tap a midpoint to
       add one, double-tap one to remove it

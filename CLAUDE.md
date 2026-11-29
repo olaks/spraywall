@@ -60,7 +60,10 @@ ticket lists the tests that close it.
 
 The hold tracer is unit-tested on generated images; judge a change to it on
 the real photos too: `flutter test tool/trace_eval_test.dart` traces taps on
-`sample/` and writes contact sheets to `build/trace_eval/`.
+`sample/` and writes contact sheets to `build/trace_eval/`. Where a
+`sample/<photo>_truth.json` holds reference outlines, it also scores each
+hold's trace against them (mean IoU, and how many leaked or fell short):
+judge a change by that number, not by how many taps got an outline.
 
 Shared helpers live in `test/helpers/`: `openTestDb()` (foreign keys on),
 seed builders that go through the app's own database API, `jpegFixture()`

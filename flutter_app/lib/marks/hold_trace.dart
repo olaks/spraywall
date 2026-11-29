@@ -13,20 +13,21 @@ import 'outline.dart';
 // A hold is told from the wall by its edge, not its colour: chalk on a hold
 // and a grey hold look like the wall, but every hold is ringed by an edge
 // (its rim and the shadow under it). A window around the tap is sampled onto
-// a grid of at most [_maxGrid] cells a side, in CIE Lab, and each cell gets
-// its edge strength (the colour gradient).
+// a grid of at most [_maxGrid] cells a side, in CIE Lab.
 //
-// From the tap a flood gives each cell its level: the strongest edge on the
-// easiest path to it. The cells below a level make a region around the tap,
-// and raising the level grows it: through chalk and shading inside the hold,
-// over the hold's rim, out into the wall. Of these regions the hold is the
-// largest whose boundary runs along nearly the strongest edges on average.
-// Chalk left inside it is filled. Where chalk runs out to the rim, the flood
-// slips from it into the wall; so it also runs with bare wall (the photo's
-// commonest colour) as a barrier, and the better of the two regions wins.
-// No outline (a circle instead) when no region is ringed by a clear edge
-// before it runs out of the window: a tap on bare wall, or a pale hold whose
-// rim barely shows.
+// The outline is a ring around the tap: one radius for each of [_rays]
+// directions, found by dynamic programming as the ring along the strongest
+// edges (the colour step across it, along the ray), whose radius changes
+// only so fast from one direction to the next. A ring can't leak into a
+// neighbour through a gap in the rim the way a flood fill does, and it adds
+// up the rim's edge all the way round, so a hold whose rim is faint in
+// places still traces. A ring that runs further out crosses more of the
+// neighbours' edges, so the radius costs a little; and bare wall just
+// outside the ring is a hold's edge too, the commonest one. A ring no wider
+// than a bolt is the bolt or a speck: the ring is looked for again from past
+// it. No outline (a circle instead) when the ring's edge is faint (a tap on
+// bare wall, a pale hold whose rim barely shows), or the ring runs into the
+// window's side.
 //
 // The window follows the zoom ([traceRadius]): zoomed in on a small hold, the
 // grid is a pixel a cell and the outline follows its real edge.
@@ -60,11 +61,6 @@ double traceRadius(double zoom, double photoWidth) =>
 /// Cells along the grid's side, at most.
 const _maxGrid = 200;
 
-/// Steps an edge's strength is counted in, each [_levelStep] Lab units a
-/// cell: up to an edge far stronger than any hold's.
-const _levels    = 256;
-const _levelStep = 0.25;
-
 /// The span an edge's strength is measured across, in photo px: about how
 /// far a hold's rim blurs into the wall at the stored photo size.
 const _edgePx = 4;
@@ -72,14 +68,10 @@ const _edgePx = 4;
 /// The smallest hold, in photo px across: a foot chip.
 const _minHoldPx = 8.0;
 
-/// The radius of the disc around the tap the flood starts from, in photo
-/// px: inside the smallest foot chip. And of the disc it starts from again
-/// when the first lands in a bolt's hole: the bolt's.
-const _seedPx = 3.0;
+/// The radius of a bolt's hole and washer, in photo px.
 const _boltPx = 8.0;
 
-/// The weakest edge, on average, that rings a hold: a colour gradient of
-/// this many Lab units a cell.
+/// The weakest gradient a smooth cell has, in Lab units a cell.
 const _minEdge = 3.0;
 
 /// Colour distance (Lab) within which a cell is bare wall, and within which
@@ -87,16 +79,26 @@ const _minEdge = 3.0;
 const _wallLike = 7.0;
 const _wallNear = 8.0;
 
-/// The weakest edge, on average, that rings a region grown with the wall as
-/// a barrier: more than [_minEdge], as the barrier holds in a patch of wall.
-const _walledEdge = 4.5;
+/// Directions the ring has a radius in.
+const _rays = 96;
 
-/// What crossing bare wall costs the flood, as an edge's strength.
-const _barrier = 24.0;
+/// How fast the ring's radius may change from one direction to the next,
+/// against the arc between them.
+const _slope = 1.5;
 
-/// How clearly a larger region must be ringed, against the most clearly
-/// ringed one, to be taken for the hold instead.
-const _nearBest = 0.75;
+/// The innermost radius, in grid cells: past the specks a cell or two
+/// across, a bolt's hole at fit zoom.
+const _innerCells = 2.5;
+
+/// What bare wall just outside the ring adds to its edge, in Lab units.
+const _wallEdge = 10.0;
+
+/// What running out to the window's side costs a ring, in the window's
+/// mean edge.
+const _radiusCost = 2.0;
+
+/// The weakest colour step across the ring, on average, that rings a hold.
+const _minRing = 9.0;
 
 /// The outline of the hold at [tap] (normalised), looking [radius] (a
 /// fraction of the photo's width) around it; null when there's no hold to
@@ -136,9 +138,9 @@ Outline? traceHold(PhotoPixels px, Offset tap, double radius) {
     }
   }
 
-  // Each cell's edge strength: the Sobel gradient's length in Lab, taken
-  // across [_edgePx] photo px whatever the grid's step, so an edge reads
-  // the same zoomed in or out.
+  // Each cell's edge strength (the Sobel gradient's length in Lab, taken
+  // across [_edgePx] photo px whatever the grid's step), to find smooth
+  // cells by.
   final grad = Float64List(n);
   final d = math.max(1, (_edgePx / step).round());
   double at(int x, int y, int k) =>
@@ -156,7 +158,6 @@ Outline? traceHold(PhotoPixels px, Offset tap, double radius) {
       grad[y * gw + x] = math.sqrt(m) / 8;
     }
   }
-  int quantise(double g) => math.min(_levels - 1, (g / _levelStep).floor());
 
   // Bare wall: cells near the wall's colour, which the whole photo gives
   // and the window's own smooth cells near it adjust for the light here.
@@ -176,157 +177,112 @@ Outline? traceHold(PhotoPixels px, Offset tap, double radius) {
     if (_dist(lab, c, wall) < _wallLike) isWall[c] = 1;
   }
 
-  // The cells in a disc of [r] photo px around cell (gx, gy).
-  List<int> disc(int gx, int gy, double r) {
-    final cr = (r / step).floor();
-    return [
-      for (var y = math.max(0, gy - cr); y <= math.min(gh - 1, gy + cr); y++)
-        for (var x = math.max(0, gx - cr); x <= math.min(gw - 1, gx + cr); x++)
-          if ((x - gx) * (x - gx) + (y - gy) * (y - gy) <= cr * cr) y * gw + x,
-    ];
+  return _ring(lab, isWall, gw, gh, step, x0, y0, tx, ty, rPx,
+      Size(w.toDouble(), h.toDouble()));
+}
+
+/// The ring around (tx, ty) (photo px) in the grid [lab] of [gw]×[gh] cells,
+/// [step] px a cell from (x0, y0), out to [rPx]; from [pastBolt] out, when
+/// a first ring was a bolt's.
+Outline? _ring(Float64List lab, Uint8List isWall, int gw, int gh, int step,
+    int x0, int y0, double tx, double ty, double rPx, Size photo,
+    {double? pastBolt}) {
+  // Radii a cell apart.
+  final dr   = step.toDouble();
+  final rMin = pastBolt ?? math.max(_minHoldPx / 2, _innerCells * dr);
+  final nR   = ((rPx - rMin) / dr).floor();
+  if (nR < 3) return null;
+  int cellAt(double x, double y) {
+    final gx = ((x - x0) / step).floor().clamp(0, gw - 1);
+    final gy = ((y - y0) / step).floor().clamp(0, gh - 1);
+    return gy * gw + gx;
+  }
+  final cosA = [for (var a = 0; a < _rays; a++) math.cos(2 * math.pi * a / _rays)];
+  final sinA = [for (var a = 0; a < _rays; a++) math.sin(2 * math.pi * a / _rays)];
+
+  // The colour step across each (direction, radius): the Lab distance
+  // between a point just inside and just outside along the ray.
+  final half = math.max(dr, _edgePx / 2);
+  final across = Float64List(_rays * nR);
+  final gain  = Float64List(_rays * nR);
+  var mean = 0.0;
+  for (var a = 0; a < _rays; a++) {
+    for (var m = 0; m < nR; m++) {
+      final r  = rMin + m * dr;
+      final ci = cellAt(tx + cosA[a] * (r - half), ty + sinA[a] * (r - half));
+      final co = cellAt(tx + cosA[a] * (r + half), ty + sinA[a] * (r + half));
+      var d2 = 0.0;
+      for (var k = 0; k < 3; k++) {
+        final v = lab[ci * 3 + k] - lab[co * 3 + k];
+        d2 += v * v;
+      }
+      across[a * nR + m] = math.sqrt(d2);
+      gain[a * nR + m]  = across[a * nR + m] + _wallEdge * isWall[co];
+      mean += gain[a * nR + m];
+    }
+  }
+  mean /= gain.length;
+  for (var i = 0; i < gain.length; i++) {
+    gain[i] -= _radiusCost * mean * (i % nR) / nR;
   }
 
-  // The hold grown from [seeds], or null when no region around them is
-  // ringed by a clear edge before it runs out of the window. With [barrier],
-  // bare wall costs the flood as much as a hold's rim, so chalk running out
-  // to the rim doesn't lead it out into the wall.
-  ({Uint8List mask, int size, double score})? grow(List<int> seeds,
-      {required bool barrier}) {
-    // The flood, lowest level first: [order] lists the cells as they're
-    // reached, so the region below any level is a prefix of it.
-    final level   = Int32List(n)..fillRange(0, n, -1);
-    final buckets = List.generate(_levels, (_) => <int>[]);
-    final order   = <int>[];
-    final wallLevel = barrier ? quantise(_barrier) : 0;
-    buckets[0].addAll(seeds);
-    for (var lv = 0; lv < _levels;) {
-      if (buckets[lv].isEmpty) {
-        lv++;
-        continue;
-      }
-      final c = buckets[lv].removeLast();
-      if (level[c] >= 0) continue;
-      level[c] = lv;
-      order.add(c);
-      final x = c % gw, y = c ~/ gw;
-      for (final (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]) {
-        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
-        final nc = ny * gw + nx;
-        if (level[nc] >= 0) continue;
-        final l = math.max(quantise(grad[nc]), isWall[nc] * wallLevel);
-        buckets[math.max(lv, l)].add(nc);
-      }
-    }
-
-    // Grow the region cell by cell in that order, keeping the sum of the
-    // edge strength just outside it. Each time the level steps up, the
-    // region so far is a candidate, scored by the mean edge along its
-    // boundary. Growth stops where the region reaches a side of the window
-    // that isn't the photo's edge: it ran on past where a hold could end.
-    final minCells = math.max(4, math.pi * math.pow(_minHoldPx / 2 / step, 2));
-    final inRegion = Uint8List(n);
-    var edgeSum = 0.0, edgeCount = 0, size = 0;
-    final candidates = <(int, double)>[];
-    for (var i = 0; i < order.length; i++) {
-      final c = order[i];
-      if (i > 0 && level[c] > level[order[i - 1]] && size >= minCells) {
-        candidates.add((i, edgeSum / edgeCount));
-      }
-      final x = c % gw, y = c ~/ gw;
-      if ((x == 0 && x0 > 0) || (y == 0 && y0 > 0) ||
-          (x == gw - 1 && x1 < w) || (y == gh - 1 && y1 < h)) {
-        break;
-      }
-      inRegion[c] = 1;
-      size++;
-      for (final (nx, ny) in [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]) {
-        if (nx < 0 || ny < 0 || nx >= gw || ny >= gh) continue;
-        final nc = ny * gw + nx;
-        if (inRegion[nc] == 1) {
-          edgeSum -= grad[c];
-          edgeCount--;
-        } else {
-          edgeSum += grad[nc];
-          edgeCount++;
-        }
-      }
-    }
-    // The hold is the largest region ringed nearly as clearly as the best:
-    // a bolt hole's washer is ringed more crisply than the hold around it.
-    var bestScore = _minEdge;
-    for (final (_, score) in candidates) {
-      bestScore = math.max(bestScore, score);
-    }
-    var best = -1;
-    var score = 0.0;
-    for (final (i, s) in candidates) {
-      if (s >= _nearBest * bestScore) (best, score) = (i, s);
-    }
-    if (best < 0) return null;
-    final mask = Uint8List(n);
-    for (var i = 0; i < best; i++) {
-      mask[order[i]] = 1;
-    }
-    return (mask: mask, size: best, score: score);
+  // The best ring, by dynamic programming round 1.5 turns, keeping the
+  // middle turn so the ring's two ends meet.
+  final turns = _rays + _rays ~/ 2;
+  final score = Float64List(turns * nR);
+  final from  = Int32List(turns * nR);
+  for (var m = 0; m < nR; m++) {
+    score[m] = gain[m];
   }
-
-  // The flood starts from a small disc around the tap. It runs twice, with
-  // the wall as a barrier and without: the barrier keeps the flood on a hold
-  // whose chalk runs out to its rim, but cuts into a grey hold near the
-  // wall's colour. Of the two the larger region wins, when it's ringed nearly
-  // as clearly. A tap the wall's colour (bare wall, a pale hold) has only its
-  // edge to go by.
-  final sgx = ((tx - x0) / step).floor().clamp(0, gw - 1);
-  final sgy = ((ty - y0) / step).floor().clamp(0, gh - 1);
-  ({Uint8List mask, int size, double score})? from(List<int> seeds) {
-    final tapColour = [
-      for (var k = 0; k < 3; k++)
-        _median([for (final c in seeds) lab[c * 3 + k]]),
-    ];
-    // A region not much bigger than the disc is a bolt's washer or a fleck;
-    // one held in by the barrier alone, not an edge, is a patch of wall.
-    bool fits(({Uint8List mask, int size, double score})? r, double minScore) =>
-        r != null && r.size >= 2 * seeds.length && r.score >= minScore;
-    var open   = grow(seeds, barrier: false);
-    var walled = _distTo(tapColour, wall) >= _wallLike
-        ? grow(seeds, barrier: true)
-        : null;
-    if (!fits(open, _minEdge)) open = null;
-    if (!fits(walled, _walledEdge)) walled = null;
-    final (small, large) = switch ((open, walled)) {
-      (null, null)   => (null, null),
-      (final a?, null) || (null, final a?) => (a, null),
-      (final a?, final b?) => a.size <= b.size ? (a, b) : (b, a),
-    };
-    return large != null && large.score >= _nearBest * small!.score
-        ? large
-        : small;
+  final arc = 2 * math.pi / _rays;
+  for (var t = 1; t < turns; t++) {
+    final a = t % _rays;
+    for (var m = 0; m < nR; m++) {
+      final jump = math.max(1, (_slope * (rMin + m * dr) * arc / dr).ceil());
+      var best = double.negativeInfinity, arg = m;
+      for (var p = math.max(0, m - jump); p <= math.min(nR - 1, m + jump); p++) {
+        final v = score[(t - 1) * nR + p];
+        if (v > best) (best, arg) = (v, p);
+      }
+      score[t * nR + m] = best + gain[a * nR + m];
+      from[t * nR + m]  = arg;
+    }
   }
-
-  // A tap on a bolt starts inside its hole, and the flood can't get past
-  // the washer's ring to the hold: then again from a disc a bolt across.
-  final region = from(disc(sgx, sgy, _seedPx)) ?? from(disc(sgx, sgy, _boltPx));
-  if (region == null) return null;
-  var mask = region.mask;
-
-  // Fill what's left inside (chalk, a bolt), close small gaps (dilate,
-  // erode), then grow it [d] cells, out past the rim: the region stops where
-  // the edge starts to show, which is up to [d] cells short of it.
-  mask = _fillHoles(mask, gw, gh);
-  mask = _dilate(mask, gw, gh);
-  mask = _erode(mask, gw, gh);
-  for (var i = 0; i < d; i++) {
-    mask = _dilate(mask, gw, gh);
+  final path = Int32List(turns);
+  for (var m = 1; m < nR; m++) {
+    if (score[(turns - 1) * nR + m] > score[(turns - 1) * nR + path[turns - 1]]) {
+      path[turns - 1] = m;
+    }
   }
+  for (var t = turns - 1; t > 0; t--) {
+    path[t - 1] = from[t * nR + path[t]];
+  }
+  final first = _rays ~/ 4;
 
-  final contour = _traceContour(mask, gw, gh);
-  if (contour.length < 3) return null;
+  var widest = 0, atSide = 0;
+  var sum    = 0.0;
+  for (var t = first; t < first + _rays; t++) {
+    final m = path[t];
+    widest = math.max(widest, m);
+    if (m >= nR - 2) atSide++;
+    sum += across[(t % _rays) * nR + m];
+  }
+  if (rMin + widest * dr <= _boltPx) {
+    return pastBolt != null
+        ? null
+        : _ring(lab, isWall, gw, gh, step, x0, y0, tx, ty, rPx, photo,
+            pastBolt: _boltPx + dr);
+  }
+  if (atSide > _rays ~/ 8 || sum / _rays < _minRing) return null;
+
+  // Each point half an edge's span out: the step is read across the rim,
+  // and the outline goes round it.
   final pts = [
-    for (final (gx, gy) in contour)
-      Offset(x0 + (gx + 0.5) * step, y0 + (gy + 0.5) * step),
+    for (var t = first; t < first + _rays; t++)
+      Offset(tx + cosA[t % _rays] * (rMin + path[t] * dr + half),
+             ty + sinA[t % _rays] * (rMin + path[t] * dr + half)),
   ];
-  return simplifyOutline(pts, Size(w.toDouble(), h.toDouble()),
-      minCut: 0.6 * step, minArea: step * step.toDouble());
+  return simplifyOutline(pts, photo, minCut: 0.6 * step, minArea: step * step.toDouble());
 }
 
 // ── Colour ─────────────────────────────────────────────────────────────────
@@ -342,9 +298,6 @@ double _median(List<double> v) {
   v.sort();
   return v[v.length ~/ 2];
 }
-
-double _distTo(List<double> a, List<double> b) => math.sqrt(
-    List.generate(3, (k) => a[k] - b[k]).fold(0.0, (s, d) => s + d * d));
 
 final _wallColours = Expando<List<double>>();
 
@@ -400,121 +353,4 @@ void _toLab(double r, double g, double b, Float64List out, int i) {
   out[i]     = 116 * fy - 16;
   out[i + 1] = 500 * (fx - fy);
   out[i + 2] = 200 * (fy - fz);
-}
-
-// ── Mask ───────────────────────────────────────────────────────────────────
-
-Uint8List _dilate(Uint8List m, int w, int h) {
-  final out = Uint8List(w * h);
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      if (m[y * w + x] == 1 ||
-          (x > 0     && m[y * w + x - 1] == 1) ||
-          (x < w - 1 && m[y * w + x + 1] == 1) ||
-          (y > 0     && m[(y - 1) * w + x] == 1) ||
-          (y < h - 1 && m[(y + 1) * w + x] == 1)) {
-        out[y * w + x] = 1;
-      }
-    }
-  }
-  return out;
-}
-
-Uint8List _erode(Uint8List m, int w, int h) {
-  final out = Uint8List(w * h);
-  for (var y = 0; y < h; y++) {
-    for (var x = 0; x < w; x++) {
-      // The window's edge counts as inside, so a hold at the photo's edge
-      // doesn't shrink away from it.
-      bool at(int x, int y) =>
-          x < 0 || y < 0 || x >= w || y >= h || m[y * w + x] == 1;
-      if (at(x, y) && at(x - 1, y) && at(x + 1, y) && at(x, y - 1) &&
-          at(x, y + 1)) {
-        out[y * w + x] = 1;
-      }
-    }
-  }
-  return out;
-}
-
-/// [m] with every empty cell that can't reach the window's edge filled.
-Uint8List _fillHoles(Uint8List m, int w, int h) {
-  final outside = Uint8List(w * h);
-  final queue   = <int>[];
-  void seed(int x, int y) {
-    final c = y * w + x;
-    if (m[c] == 0 && outside[c] == 0) {
-      outside[c] = 1;
-      queue.add(c);
-    }
-  }
-  for (var x = 0; x < w; x++) {
-    seed(x, 0);
-    seed(x, h - 1);
-  }
-  for (var y = 0; y < h; y++) {
-    seed(0, y);
-    seed(w - 1, y);
-  }
-  while (queue.isNotEmpty) {
-    final c = queue.removeLast();
-    final x = c % w, y = c ~/ w;
-    if (x > 0)     seed(x - 1, y);
-    if (x < w - 1) seed(x + 1, y);
-    if (y > 0)     seed(x, y - 1);
-    if (y < h - 1) seed(x, y + 1);
-  }
-  return Uint8List.fromList([for (final o in outside) o == 1 ? 0 : 1]);
-}
-
-/// Clockwise from north, with y down.
-const _dirs = [(0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1), (-1, 0), (-1, -1)];
-
-/// The outer edge of [m]'s top-left region, cell by cell, by Moore-neighbour
-/// tracing.
-List<(int, int)> _traceContour(Uint8List m, int w, int h) {
-  bool at(int x, int y) => x >= 0 && y >= 0 && x < w && y < h && m[y * w + x] == 1;
-
-  (int, int)? start;
-  for (var y = 0; y < h && start == null; y++) {
-    for (var x = 0; x < w; x++) {
-      if (at(x, y)) {
-        start = (x, y);
-        break;
-      }
-    }
-  }
-  if (start == null) return const [];
-
-  // From cell p, with the empty cell we came from at [back], the next edge
-  // cell clockwise and the new direction back.
-  ((int, int), int)? next((int, int) p, int back) {
-    for (var k = 1; k <= 8; k++) {
-      final d = (back + k) % 8;
-      final q = (p.$1 + _dirs[d].$1, p.$2 + _dirs[d].$2);
-      if (at(q.$1, q.$2)) {
-        final prevDir = _dirs[(d + 7) % 8];
-        final prev    = (p.$1 + prevDir.$1, p.$2 + prevDir.$2);
-        final rel     = (prev.$1 - q.$1, prev.$2 - q.$2);
-        return (q, _dirs.indexOf(rel));
-      }
-    }
-    return null;
-  }
-
-  // The cell west of the start is empty: it was scanned before it.
-  final first = next(start, 6);
-  if (first == null) return [start];
-  final contour = [start];
-  var (p, back) = first;
-  for (var guard = 0; guard < 4 * w * h; guard++) {
-    if (p == start) {
-      final n = next(p, back);
-      if (n == null || n.$1 == first.$1) break;
-    }
-    contour.add(p);
-    final n = next(p, back)!;
-    (p, back) = n;
-  }
-  return contour;
 }
