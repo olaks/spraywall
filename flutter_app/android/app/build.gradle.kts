@@ -64,6 +64,9 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
+            // R8 shrinks the release build; ONNX Runtime's native code looks
+            // its Java classes up by name, which R8 can't see.
+            proguardFiles("proguard-rules.pro")
         }
     }
 }
