@@ -154,7 +154,8 @@ void main() {
     await tester.pump();
     final added = marks(tester).single;
     expect(added.outline, hasLength(n + 1));
-    expect((px(added)[1] - (px(pulled)[0] + px(pulled)[1]) / 2).distance,
+    // On the curve between them, so the shape stays as it was.
+    expect((px(added)[1] - curveMidpoint(px(pulled), 0)).distance,
         lessThan(1));
 
     // Double-tapped, the new point goes again.

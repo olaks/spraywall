@@ -107,8 +107,13 @@ void main() {
       return (p.r - c.r * 255).abs() < 40 && (p.g - c.g * 255).abs() < 40 &&
           (p.b - c.b * 255).abs() < 40;
     }
-    expect(hand(out.getPixel(500, 300)), isTrue, reason: "the box's right edge");
-    expect(hand(out.getPixel(400, 250)), isTrue, reason: 'its top edge');
+    // Drawn as a smooth curve through the corners: on it, mid-edge.
+    final px    = outlinePx(box, size);
+    final right = curveMidpoint(px, 1), top = curveMidpoint(px, 0);
+    expect(hand(out.getPixel(right.dx.round(), right.dy.round())), isTrue,
+        reason: "the box's right edge");
+    expect(hand(out.getPixel(top.dx.round(), top.dy.round())), isTrue,
+        reason: 'its top edge');
     final circleRight = (400 + radiusPx(around.r, size)).round();
     expect(hand(out.getPixel(circleRight, 300)), isFalse,
         reason: 'not the circle around it');

@@ -242,12 +242,21 @@ extension on MarkLayer {
                 2 * size)
           box(
             ValueKey('mid-${shown[k]}'),
-            (pts[shown[k]] + pts[(shown[k] + 1) % pts.length]) / 2,
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () => onAddPoint!(m.id, shown[k],
-                  (pts[shown[k]] + pts[(shown[k] + 1) % pts.length]) / 2),
-              child: dot(8, Colors.white70),
+            curveMidpoint(pts, shown[k]),
+            // Smaller than a point and hollow, so it reads as "add one
+            // here" and is hard to hit by accident; on the curve, so the
+            // added point keeps the shape.
+            Center(
+              child: SizedBox(
+                width:  size * 0.6,
+                height: size * 0.6,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onAddPoint!(m.id, shown[k],
+                      curveMidpoint(pts, shown[k])),
+                  child: dot(6, Colors.white54),
+                ),
+              ),
             ),
           ),
       for (final i in shown)
@@ -395,7 +404,7 @@ class _HoldsPainter extends CustomPainter {
       ..strokeWidth = 1.5 / zoom
       ..color       = const Color(0x99FFFFFF);
     for (final o in holds) {
-      final path = Path()..addPolygon(outlinePx(o, photo), true);
+      final path = smoothPath(outlinePx(o, photo));
       canvas
         ..drawPath(path, edge)
         ..drawPath(path, line);

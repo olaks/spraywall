@@ -94,7 +94,36 @@ Path markPath(double cx, double cy, double r, Outline? outline, Size photo) =>
         ? (Path()
           ..addOval(Rect.fromCircle(
               center: centrePx(cx, cy, photo), radius: radiusPx(r, photo))))
-        : (Path()..addPolygon(outlinePx(outline, photo), true));
+        : smoothPath(outlinePx(outline, photo));
+
+/// A smooth closed curve through [pts] (a Catmull-Rom spline as cubic
+/// Béziers), the way an outline is drawn: a hold is round, and a few points
+/// joined by straight lines would show corners it hasn't. A point dragged
+/// bends the edge around it rather than making a spike.
+Path smoothPath(List<Offset> pts) {
+  final path = Path();
+  if (pts.length < 3) return path..addPolygon(pts, true);
+  path.moveTo(pts[0].dx, pts[0].dy);
+  for (var i = 0; i < pts.length; i++) {
+    final (c1, c2, p2) = _segment(pts, i);
+    path.cubicTo(c1.dx, c1.dy, c2.dx, c2.dy, p2.dx, p2.dy);
+  }
+  return path..close();
+}
+
+/// The middle of the curve [smoothPath] draws from point [i] to the next:
+/// where a point added on that edge keeps the shape as it is.
+Offset curveMidpoint(List<Offset> pts, int i) {
+  final (c1, c2, p2) = _segment(pts, i);
+  return (pts[i] + c1 * 3 + c2 * 3 + p2) / 8;
+}
+
+(Offset, Offset, Offset) _segment(List<Offset> pts, int i) {
+  final n  = pts.length;
+  final p0 = pts[(i - 1 + n) % n], p1 = pts[i];
+  final p2 = pts[(i + 1) % n],     p3 = pts[(i + 2) % n];
+  return (p1 + (p2 - p0) / 6, p2 - (p3 - p1) / 6, p2);
+}
 
 /// Draws a mark's shape the way every view does: a dark halo first, so the
 /// colour reads on beige wood and plywood alike, then the role's colour.
