@@ -107,8 +107,10 @@ class MarkLayer extends StatelessWidget {
                       painter: _HoldsPainter(holds, photo, zoom)),
                 ),
               ),
-            // Selected last: it paints on top and wins hit tests.
-            for (final m in marks) _markWidget(m, zoom),
+            // Smaller on top, so a hold on a bigger one (a volume) can be
+            // tapped; the selected one last, painting on top and winning
+            // hit tests, unless a smaller one lies inside it.
+            for (final m in _ordered()) _markWidget(m, zoom),
             if (onDraw != null)
               Positioned.fill(
                 child: _DrawPad(
@@ -117,6 +119,32 @@ class MarkLayer extends StatelessWidget {
           ]);
         },
       );
+
+  List<EditMark> _ordered() {
+    double area(EditMark m) => m.outline == null
+        ? math.pi * math.pow(radiusPx(m.r, photo), 2)
+        : outlineArea(m.outline!, photo);
+    bool holds(EditMark outer, EditMark m) => outer.outline == null
+        ? (centrePx(m.cx, m.cy, photo) - centrePx(outer.cx, outer.cy, photo))
+                .distance <= radiusPx(outer.r, photo)
+        : pointInPolygon(Offset(m.cx, m.cy), outer.outline!);
+    final areas = {for (final m in marks) m.id: area(m)};
+    final order = [for (var i = 0; i < marks.length; i++) i]
+      ..sort((a, b) {
+        final c = areas[marks[b].id]!.compareTo(areas[marks[a].id]!);
+        return c != 0 ? c : a.compareTo(b);
+      });
+    final out = [for (final i in order) marks[i]];
+    final sel = out.where((m) => m.id == selectedId).firstOrNull;
+    if (sel != null &&
+        !out.any((m) => m.id != sel.id && areas[m.id]! < areas[sel.id]! &&
+            holds(sel, m))) {
+      out
+        ..remove(sel)
+        ..add(sel);
+    }
+    return out;
+  }
 
   Widget _markWidget(EditMark m, double zoom) {
     final selected = m.id == selectedId;

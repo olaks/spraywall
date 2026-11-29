@@ -98,4 +98,51 @@ void main() {
     await tester.pumpAndSettle();
     expect(await db.select(db.holds).get(), hasLength(2));
   });
+
+  testApp('a hold inside a bigger one can be selected, even with the big one '
+      'selected or stored after it', (tester) async {
+    HoldsCompanion box(double x, double y, double s) {
+      final o = [Offset(x, y), Offset(x + s, y), Offset(x + s, y + s),
+                 Offset(x, y + s)];
+      final c = enclosingCircle(o, photoSize);
+      return HoldsCompanion.insert(photoId: photo, outline: encodeOutline(o),
+          cx: c.cx, cy: c.cy, r: c.r);
+    }
+    // The small one first, so the big one (a volume) would draw over it.
+    final small = await db.into(db.holds).insertReturning(box(0.45, 0.2, 0.06));
+    final big   = await db.into(db.holds).insertReturning(box(0.35, 0.1, 0.3));
+    await pumpApp(tester, db);
+    await goTo(tester, '/walls/$wall/photos/$photo/holds');
+    final inSmall = screen(tester, Offset(0.48 * 1600, 0.23 * 1200));
+    final inBig   = screen(tester, Offset(0.38 * 1600, 0.35 * 1200));
+
+    await tester.tapAt(inSmall);
+    await tester.pump();
+    expect(layer(tester).selectedId, small.id);
+    await tester.tapAt(inBig);
+    await tester.pump();
+    expect(layer(tester).selectedId, big.id);
+    await tester.tapAt(inSmall);
+    await tester.pump();
+    expect(layer(tester).selectedId, small.id);
+  });
+
+  testApp("the wall menu's Holds opens a lone photo's holds; each photo's "
+      'menu in Photos has Edit holds', (tester) async {
+    await pumpApp(tester, db);
+    await goTo(tester, '/walls/$wall');
+    await tester.tap(find.byTooltip('Wall menu'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Holds'));
+    await tester.pumpAndSettle();
+    expect(layer(tester).marks, hasLength(2));
+
+    await seedPhoto(db, layout);
+    await goTo(tester, '/walls/$wall/photos');
+    await tester.tap(find.byTooltip('Photo menu').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit holds'));
+    await tester.pumpAndSettle();
+    expect(layer(tester).marks, hasLength(2));
+  });
 }

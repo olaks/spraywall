@@ -36,6 +36,9 @@ List<Offset> outlinePx(Outline o, Size photo) => [
       for (final p in o) Offset(p.dx * photo.width, p.dy * photo.height),
     ];
 
+/// The area [o] covers on a photo of [photo] px, in px².
+double outlineArea(Outline o, Size photo) => _area(outlinePx(o, photo));
+
 /// Which of the [holds]' outlines [tap] is inside, both normalised: the
 /// smallest, as a small hold can sit on a bigger one (a volume). Null when
 /// none. Inside is the same in normalised and pixel terms, and the smallest

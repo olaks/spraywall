@@ -154,6 +154,11 @@ class _PhotoRow extends ConsumerWidget {
           tooltip: 'Photo menu',
           itemBuilder: (_) => [
             PopupMenuItem(
+              onTap: () =>
+                  context.go('/walls/$wallId/photos/${photo.id}/holds'),
+              child: const Text('Edit holds'),
+            ),
+            PopupMenuItem(
               onTap: () => _editLabel(context, ref),
               child: const Text('Edit label'),
             ),

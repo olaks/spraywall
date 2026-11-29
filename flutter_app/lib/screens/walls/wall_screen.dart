@@ -140,6 +140,16 @@ class WallScreen extends ConsumerWidget {
                 onTap: () => context.go('/walls/${w.id}/photos'),
                 child: const Text('Photos'),
               ),
+              // A photo's holds, to clean up; with several photos, pick
+              // one from the list.
+              if (photos != null && photos.isNotEmpty)
+                PopupMenuItem(
+                  key:   const ValueKey('wall-holds'),
+                  onTap: () => context.go(photos.length == 1
+                      ? '/walls/${w.id}/photos/${photos.single.id}/holds'
+                      : '/walls/${w.id}/photos'),
+                  child: const Text('Holds'),
+                ),
               PopupMenuItem(
                 onTap: () => _reset(context, ref, l, problems?.length ?? 0),
                 child: const Text('Reset'),
