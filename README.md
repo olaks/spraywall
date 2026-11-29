@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="flutter_app/icon/icon.svg" alt="Spraywall icon" width="128">
+</p>
+
 # Spraywall
 
 Set boulder problems on a climbing spray wall by marking holds on photos of it.
