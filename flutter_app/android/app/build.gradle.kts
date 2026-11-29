@@ -35,6 +35,15 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "Spraywall"
+        // A preview build (-P preview=true) is an app of its own, beside the
+        // released one: its own id, so it never opens the released app's
+        // database (a newer schema can't go back).
+        if (project.hasProperty("preview")) {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            manifestPlaceholders["appLabel"] = "Spraywall preview"
+        }
     }
 
     if (keyPropertiesFile.exists()) {
