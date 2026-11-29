@@ -9,6 +9,7 @@
 // It reports by printing.
 // ignore_for_file: avoid_print
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -92,11 +93,26 @@ Future<void> main() async {
   times.sort();
   print('probe: decode median ${times[times.length ~/ 2]} ms, max ${times.last} ms');
 
-  // Finding every hold by itself, as on a photo just added.
+  // Finding every hold by itself, as on a photo just added. A 16 ms timer
+  // (a frame) runs meanwhile: how late it fires is how long the main
+  // isolate, which draws the app, is held up.
   sw = Stopwatch()..start();
+  final late = <int>[];
+  var last = sw.elapsedMilliseconds;
+  final tick = Timer.periodic(const Duration(milliseconds: 16), (_) {
+    final t = sw.elapsedMilliseconds;
+    late.add(t - last - 16);
+    last = t;
+  });
   final found = await detectHolds((at) => model.outline(e, at),
       photo: Size(px.width.toDouble(), px.height.toDouble()));
+  tick.cancel();
   final secs = sw.elapsedMilliseconds / 1000;
+  late.sort();
+  print('probe: while detecting, a 16 ms frame timer fired late by median '
+      '${late[late.length ~/ 2]} ms, 95th ${late[late.length * 95 ~/ 100]} ms, '
+      'max ${late.last} ms; ${late.where((l) => l >= 50).length} of '
+      '${late.length} ticks 50 ms or more late');
   final masks = [
     for (final o in found)
       fill([for (final p in o) Offset(p.dx * px.width, p.dy * px.height)]),

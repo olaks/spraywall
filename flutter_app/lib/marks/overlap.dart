@@ -11,6 +11,7 @@ import 'outline.dart';
 /// scaled differently.
 bool marksOverlap(Mark a, Mark b, Size photo) {
   if (a.photoId != b.photoId) return false;
+  if (a.holdId != null && a.holdId == b.holdId) return true;
   // Every mark's circle holds its shape: circles apart, shapes apart.
   final apart = (centrePx(a.cx, a.cy, photo) - centrePx(b.cx, b.cy, photo))
       .distance;

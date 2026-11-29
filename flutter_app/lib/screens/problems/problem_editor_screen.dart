@@ -188,9 +188,10 @@ class _EditorState extends ConsumerState<_Editor> {
 
   /// A tap on the photo away from the marks, at ([cx], [cy]) normalised:
   /// a mark on the hold under it, taken as it is, unless the hold model found
-  /// it by itself (a detected hold), which is outlined afresh at the tap.
-  /// Away from every hold, a new one outlined at the tap; a circle where
-  /// none is found.
+  /// it by itself (a detected hold), which the model outlines afresh at the
+  /// tap once it has read the photo (the tracer would do worse than the
+  /// detected outline). Away from every hold, a new one outlined at the tap;
+  /// a circle where none is found.
   Future<void> _tapAt(WallPhoto photo, (double, double) at,
       TransformationController view) async {
     final (cx, cy) = at;
@@ -199,9 +200,12 @@ class _EditorState extends ConsumerState<_Editor> {
     final outlines = [for (final h in holds) decodeOutline(h.outline)!];
     final i        = holdAt(outlines, tap);
     final hit      = i == null ? null : holds[i];
-    final outline  = hit != null && !hit.detected
-        ? outlines[i!]
-        : await _outlineAt(photo, tap, view) ?? (hit == null ? null : outlines[i!]);
+    final viaModel = ref.read(modelOutlineProvider(photo.id));
+    final outline  = hit == null
+        ? await _outlineAt(photo, tap, view)
+        : hit.detected && viaModel != null
+            ? await viaModel(tap) ?? outlines[i!]
+            : outlines[i!];
     if (!mounted) return;
     _marks.place(photo.id, cx, cy,
         outline: outline, photo: _photoSize, holdId: hit?.id);
@@ -213,9 +217,8 @@ class _EditorState extends ConsumerState<_Editor> {
   /// neither finds a hold.
   Future<Outline?> _outlineAt(WallPhoto photo, Offset tap,
       TransformationController view) async {
-    final model  = ref.read(holdModelProvider).value;
-    final seen   = ref.read(holdEmbeddingProvider(photo.id)).value;
-    if (model != null && seen != null) return model.outline(seen, tap);
+    final viaModel = ref.read(modelOutlineProvider(photo.id));
+    if (viaModel != null) return viaModel(tap);
     final pixels = ref.read(photoPixelsProvider(photo.id)).value;
     return pixels == null
         ? null
@@ -336,7 +339,7 @@ class _EditorState extends ConsumerState<_Editor> {
     // the photo's holds likewise, shown faintly where no mark here is on
     // one.
     ref.watch(photoPixelsProvider(photo.id));
-    ref.watch(holdEmbeddingProvider(photo.id));
+    ref.watch(modelOutlineProvider(photo.id));
     final holds  = ref.watch(holdsProvider(photo.id)).value ?? const <Hold>[];
     final marked = {for (final m in _marks.marks) ?m.holdId};
     final hint     = _marks.marks.isEmpty

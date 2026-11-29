@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:spraywall/app.dart';
@@ -88,6 +89,7 @@ Future<void> pumpApp(
   bool         keepPrefs = false,
   Uint8List?   pickedFile,
   Future<Uint8List> Function(Uint8List)? thumbMaker,
+  List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize     = size;
   tester.view.devicePixelRatio = 1;
@@ -111,6 +113,7 @@ Future<void> pumpApp(
       thumbMakerProvider.overrideWithValue(
           thumbMaker ?? (data) async => makeThumb(data)),
       if (clock != null) clockProvider.overrideWithValue(clock),
+      ...overrides,
     ],
     child: const SpraywallApp(),
   ));

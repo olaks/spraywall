@@ -102,13 +102,14 @@ class MarkEditorController extends ChangeNotifier {
   /// Places a mark with the brush role at [cx], [cy] on [photoId] and selects
   /// it. Always places: a tap on empty photo never just deselects. With an
   /// [outline] (the hold's, on a photo of [photo] pixels) the mark is that
-  /// outline, centred on its own circle, on the hold [holdId] (a new one
-  /// when null); without, a circle at the tap.
+  /// outline, centred on its own circle, on the hold [holdId] (a new one,
+  /// its id made here, when null); without, a circle at the tap.
   EditMark place(String photoId, double cx, double cy,
       {Outline? outline, Size? photo, String? holdId}) {
     final around = outline == null ? null : enclosingCircle(outline, photo!);
     final mark = EditMark(
-      id: newId(), photoId: photoId, holdId: outline == null ? null : holdId,
+      id: newId(), photoId: photoId,
+      holdId: outline == null ? null : holdId ?? newId(),
       role: _brush,
       cx: around?.cx ?? cx.clamp(0.0, 1.0),
       cy: around?.cy ?? cy.clamp(0.0, 1.0),

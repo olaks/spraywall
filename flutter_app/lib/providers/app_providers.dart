@@ -1,4 +1,5 @@
 import 'dart:ui' as ui;
+import 'dart:ui' show Offset;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart' show Uint8List;
@@ -6,6 +7,7 @@ import '../database/database.dart';
 import '../marks/hold_detector.dart';
 import '../marks/hold_model.dart';
 import '../marks/hold_trace.dart';
+import '../marks/outline.dart';
 import '../problems/browse.dart';
 
 // ── Database singleton ─────────────────────────────────────────────────────
@@ -102,6 +104,15 @@ final holdDetectorProvider = Provider<HoldDetector?>((ref) {
     ..start();
   ref.onDispose(d.stop);
   return d;
+});
+
+/// The hold model's outline at a tap (normalised) on a photo, once it has
+/// read the photo; null until then, or without the model. Faked in tests.
+final modelOutlineProvider = Provider.autoDispose
+    .family<Future<Outline?> Function(Offset tap)?, String>((ref, photoId) {
+  final model = ref.watch(holdModelProvider).value;
+  final seen  = ref.watch(holdEmbeddingProvider(photoId)).value;
+  return model == null || seen == null ? null : (tap) => model.outline(seen, tap);
 });
 
 /// A wall photo's holds, for the editor to show and to snap taps to.

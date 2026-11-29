@@ -171,6 +171,26 @@ void main() {
     expect(marks.where((m) => m.containsKey('outline')), isEmpty);
   });
 
+  test("a photo already here keeps its own detected holds: the backup's "
+      "that no mark is on aren't added over them", () async {
+    final h = await source.into(source.holds).insertReturning(
+        HoldsCompanion.insert(photoId: photo, outline: outline, cx: 0.2,
+            cy: 0.27, r: 0.11, detected: const Value(true)));
+    final zip    = await exportBackup(source, now: now);
+    final target = openTestDb();
+    addTearDown(target.close);
+    await import(target, backup);   // the photo arrives without it
+    await import(target, zip);
+    final holds = await target.select(target.holds).get();
+    expect(holds.where((x) => x.id == h.id), isEmpty);
+    // Into an empty app it comes, with the photo.
+    final empty = openTestDb();
+    addTearDown(empty.close);
+    await import(empty, zip);
+    expect((await empty.select(empty.holds).get()).where((x) => x.id == h.id),
+        hasLength(1));
+  });
+
   group('version 2, outlines on the marks', () {
     /// The backup as format 2 wrote it: each mark on a hold carries the
     /// hold's outline, and there are no holds.

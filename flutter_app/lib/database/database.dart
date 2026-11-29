@@ -1305,8 +1305,15 @@ class AppDatabase extends _$AppDatabase {
               name: name, grade: off ? const Value(null) : Value(p.grade)));
         }
 
+        // A photo already here keeps its own detected holds: the backup's
+        // that no mark of it is on would only lie over them again.
+        final markedHolds = {for (final m in b.marks) ?m.holdId};
         final addHolds = <Hold>[];
         for (final h in b.holds) {
+          if (h.detected && herePhotos.containsKey(h.photoId) &&
+              !markedHolds.contains(h.id)) {
+            continue;
+          }
           final here = holdById[h.id];
           if (here != null) {
             if (here.photoId != h.photoId) {

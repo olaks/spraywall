@@ -60,6 +60,14 @@ Manual checklist (spec: Testing Decisions):
   [ ] Outline fix-up on a phone: a selected outline's point handles are easy
       to grab without moving the whole mark; drag one, tap a midpoint to
       add one, double-tap one to remove it
+  [ ] Holds: add a wall photo; within a minute or two (longer on a phone)
+      faint outlines appear on it in the editor, and the editor stays
+      smooth while they're being found
+  [ ] A tap on a faint outline marks that hold; a long press on one that
+      isn't a hold deletes it, and Undo brings it back; one another
+      problem marks says which and stays
+  [ ] Fix a hold's outline in one problem: the other problems on it show
+      the fix; Discard changes leaves it as it was
   [ ] Draw on a phone: one finger draws a hold's outline and the photo
       doesn't pan; two fingers still zoom; Draw off, a tap traces again
   [ ] Export everything: the share sheet on Android, a save dialog on Linux,

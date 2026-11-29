@@ -5,6 +5,7 @@ import 'package:spraywall/database/database.dart';
 import 'package:spraywall/marks/mark_editor.dart';
 import 'package:spraywall/marks/mark_layer.dart';
 import 'package:spraywall/marks/outline.dart';
+import 'package:spraywall/providers/app_providers.dart';
 
 import 'helpers/app.dart';
 import 'helpers/images.dart';
@@ -268,31 +269,54 @@ void main() {
   List<Outline> shown(WidgetTester tester) =>
       tester.widget<MarkLayer>(find.byType(MarkLayer)).holds;
 
-  testApp("a detected hold shows faintly; a tap on it outlines the hold "
-      "afresh, and saving makes it the problem's hold, no longer detected",
-      (tester) async {
+  group('a detected hold', () {
     // The hold model's own outline: a sliver of the hold.
     const sliver = [Offset(0.49, 0.45), Offset(0.52, 0.45), Offset(0.505, 0.55)];
-    final c = enclosingCircle(sliver, photoSize);
-    await db.putDetectedHolds(photo, [
-      HoldsCompanion.insert(photoId: photo, outline: encodeOutline(sliver),
-          cx: c.cx, cy: c.cy, r: c.r),
-    ], on: DateTime(2026, 11, 20));
-    final detected = (await db.select(db.holds).get()).single;
-    await pumpApp(tester, db);
-    await goTo(tester, '/walls/$wall/problems/new');
-    expect(shown(tester), [sliver]);
+    // What the model outlines at a tap on it, once it has read the photo.
+    const whole  = [Offset(0.46, 0.45), Offset(0.54, 0.45), Offset(0.54, 0.55),
+                    Offset(0.46, 0.55)];
+    late Hold detected;
+    setUp(() async {
+      final c = enclosingCircle(sliver, photoSize);
+      await db.putDetectedHolds(photo, [
+        HoldsCompanion.insert(photoId: photo, outline: encodeOutline(sliver),
+            cx: c.cx, cy: c.cy, r: c.r),
+      ], on: DateTime(2026, 11, 20));
+      detected = (await db.select(db.holds).get()).single;
+    });
 
-    await tapPhoto(tester, const Offset(805, 600));
-    final m = marks(tester).single;
-    expect(m.holdId, detected.id);
-    expect(m.r * 1600, greaterThan(50), reason: 'the whole hold, traced');
-    expect(shown(tester), isEmpty, reason: 'the mark is on it now');
+    testApp("shows faintly; before the model has read the photo a tap keeps "
+        "its outline (the tracer would do worse)", (tester) async {
+      await pumpApp(tester, db);
+      await goTo(tester, '/walls/$wall/problems/new');
+      expect(shown(tester), [sliver]);
+      await tapPhoto(tester, const Offset(805, 600));
+      final m = marks(tester).single;
+      expect((m.holdId, encodeOutline(m.outline!)), (detected.id, encodeOutline(sliver)));
+      expect(shown(tester), isEmpty, reason: 'the mark is on it now');
+    });
 
-    await saveAs(tester, 'Pinch');
-    final hold = (await db.select(db.holds).get()).single;
-    expect((hold.id, hold.detected), (detected.id, false));
-    expect(hold.outline, encodeOutline(m.outline!));
+    testApp("once the model has read the photo a tap outlines it afresh, and "
+        "saving makes it the problem's hold, no longer detected",
+        (tester) async {
+      final asked = <Offset>[];
+      await pumpApp(tester, db, overrides: [
+        modelOutlineProvider.overrideWith((ref, photoId) => (tap) async {
+          asked.add(tap);
+          return whole;
+        }),
+      ]);
+      await goTo(tester, '/walls/$wall/problems/new');
+      await tapPhoto(tester, const Offset(805, 600));
+      final m = marks(tester).single;
+      expect((m.holdId, m.outline), (detected.id, whole));
+      expect(asked, hasLength(1));
+
+      await saveAs(tester, 'Pinch');
+      final hold = (await db.select(db.holds).get()).single;
+      expect((hold.id, hold.detected, hold.outline),
+          (detected.id, false, encodeOutline(whole)));
+    });
   });
 
   testApp("a long press on a hold no problem marks deletes it, with an "
