@@ -108,12 +108,20 @@ easier to tap on a close-up. You can label and reorder photos there too.
 
 ### 3. Set a problem
 
-Tap **New problem**. The editor opens on the photo.
+Tap **New problem**. The editor opens on the photo. The holds the app
+already knows on it are drawn with faint outlines: when you add a wall photo,
+the app finds its holds in the background (about half a minute on a desktop,
+longer on a phone), and every hold you mark is kept for the next problem.
 
 - **Choose a role** in the palette (start, hand, foot, finish). The selected
   role is your brush.
-- **Tap a hold** to mark it. The app traces the hold's outline from the photo.
-  If it can't find a hold, it draws a circle instead.
+- **Tap a hold** to mark it. On a hold you've marked before, the mark takes
+  that hold as it is. On a hold the app found by itself, or anywhere else, the
+  app outlines the hold at your tap. If it can't find a hold, it draws a
+  circle instead.
+- **Long-press a faint outline** that isn't a hold (a patch of wall, or a
+  piece of a hold) to delete it. You can undo. A hold a problem has marked
+  can't be deleted.
 - **Tap a mark** to select it. Tap another role to change its colour, drag it
   to move it, drag its handles to adjust the outline, or use the trash button
   to delete it (you can undo).
@@ -145,7 +153,8 @@ wood, chalky holds, and holds that touch each other.
   wall, and in focus. Shadows and glare create edges that aren't there.
 - **Fix the outline by hand.** Select the mark to show its point handles.
   Drag a handle to move that point, tap the midpoint between two handles to
-  add a point, or double-tap a handle to remove it.
+  add a point, or double-tap a handle to remove it. The fix is saved with the
+  problem and applies to every problem that marks the hold.
 - **Draw it when tracing leaks into a neighbour.** Delete the bad mark, turn
   on **Draw**, and trace the hold's edge with one finger (two fingers still
   zoom). Turn **Draw** off to go back to tapping.

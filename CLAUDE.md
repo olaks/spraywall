@@ -66,9 +66,11 @@ the real photos too: `flutter test tool/trace_eval_test.dart` traces taps on
 hold's trace against them (mean IoU, and how many leaked or fell short):
 judge a change by that number, not by how many taps got an outline.
 
-Holds are outlined by a small segmentation model (MobileSAM, ADR 0003)
-through ONNX Runtime; the tracer stands in until a photo is encoded and
-wherever the model can't run. The widget tests run without it
+Holds are recorded per wall photo and marks point to them (ADR 0004).
+They're outlined by a small segmentation model (MobileSAM, ADR 0003)
+through ONNX Runtime, on a tap and, in the background
+(`HoldDetector`), over a whole photo when it's added; the tracer stands in
+until a photo is encoded and wherever the model can't run. The widget tests run without it
 (`holdModelProvider` is null in `pumpApp`), and `test/hold_model_test.dart`
 covers its Dart side. `flutter run -d linux --release -t
 tool/hold_model_probe.dart` (or build that target and run the bundle) runs
@@ -125,7 +127,8 @@ state on screen, or spin on a progress indicator.
 
 ### Database
 
-Schema v2 (v1 shipped in v1.0.0; v2 adds hold outlines, ADR 0002). A schema
+Schema v3 (v1 shipped in v1.0.0; v2 adds hold outlines, ADR 0002, and
+shipped in v1.1.0; v3, unreleased, records holds, ADR 0004). A schema
 version is frozen once a release carries it — compare against the newest `v*`
 tag. An unreleased version may be amended in place,
 re-dumping its schema; a released one only moves forward with a migration step

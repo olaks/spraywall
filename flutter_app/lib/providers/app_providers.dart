@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart' show Uint8List;
 import '../database/database.dart';
+import '../marks/hold_detector.dart';
 import '../marks/hold_model.dart';
 import '../marks/hold_trace.dart';
 import '../problems/browse.dart';
@@ -90,6 +91,17 @@ final holdEmbeddingProvider =
   }
   ref.onDispose(e.dispose);
   return e;
+});
+
+/// Finds the current layouts' holds in the background while the app runs,
+/// where the hold model can (ADR 0004); null without it, as in the tests.
+final holdDetectorProvider = Provider<HoldDetector?>((ref) {
+  final model = ref.watch(holdModelProvider).value;
+  if (model == null) return null;
+  final d = HoldDetector(ref.watch(dbProvider), model, ref.watch(pixelDecoderProvider))
+    ..start();
+  ref.onDispose(d.stop);
+  return d;
 });
 
 /// A wall photo's holds, for the editor to show and to snap taps to.

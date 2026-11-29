@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'photos/add_photo.dart';
+import 'providers/app_providers.dart';
 import 'providers/theme_provider.dart';
 import 'screens/not_found_screen.dart';
 import 'screens/photos/photo_viewer_screen.dart';
@@ -128,6 +129,8 @@ class _SpraywallAppState extends ConsumerState<SpraywallApp> {
   @override
   Widget build(BuildContext context) {
     final idx = ref.watch(themeIndexProvider);
+    // Finds the walls' holds in the background while the app runs.
+    ref.watch(holdDetectorProvider);
     return MaterialApp.router(
       title:                      'Spraywall',
       theme:                      buildTheme(themeAccents[idx].color),

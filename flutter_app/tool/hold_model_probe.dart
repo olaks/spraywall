@@ -16,6 +16,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/widgets.dart';
 import 'package:image/image.dart' as img;
+import 'package:spraywall/marks/hold_detection.dart';
 import 'package:spraywall/marks/hold_model.dart';
 import 'package:spraywall/marks/hold_trace.dart';
 
@@ -90,6 +91,37 @@ Future<void> main() async {
   }
   times.sort();
   print('probe: decode median ${times[times.length ~/ 2]} ms, max ${times.last} ms');
+
+  // Finding every hold by itself, as on a photo just added.
+  sw = Stopwatch()..start();
+  final found = await detectHolds((at) => model.outline(e, at),
+      photo: Size(px.width.toDouble(), px.height.toDouble()));
+  final secs = sw.elapsedMilliseconds / 1000;
+  final masks = [
+    for (final o in found)
+      fill([for (final p in o) Offset(p.dx * px.width, p.dy * px.height)]),
+  ];
+  var well = 0, roughly = 0;
+  for (final h in truth['holds'] as List) {
+    final t = fill([
+      for (final p in h['outline'] as List)
+        Offset((p as List)[0] * scale, p[1] * scale),
+    ]);
+    var best = 0.0;
+    for (final m in masks) {
+      var inter = 0, union = 0;
+      for (var i = 0; i < t.length; i++) {
+        inter += t[i] & m[i];
+        union += t[i] | m[i];
+      }
+      if (union > 0) best = math.max(best, inter / union);
+    }
+    if (best >= 0.7) well++;
+    if (best >= 0.5) roughly++;
+  }
+  final n = (truth['holds'] as List).length;
+  print('probe: detection found ${found.length} holds in ${secs.toStringAsFixed(0)} s; '
+      'reference holds found well (IoU>=0.7) $well/$n, roughly (>=0.5) $roughly/$n');
   await e.dispose();
   exit(0);
 }

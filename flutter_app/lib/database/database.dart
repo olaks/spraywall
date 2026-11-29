@@ -1020,6 +1020,30 @@ class AppDatabase extends _$AppDatabase {
   Future<void> restoreHold(Hold h) =>
       into(holds).insert(h, mode: InsertMode.insertOrIgnore);
 
+  /// The current layouts' photos the hold model hasn't outlined yet, oldest
+  /// first; a stream, so finding holds picks up a photo as it's added.
+  Stream<List<WallPhoto>> watchPhotosToDetect() => _photosToDetect().watch();
+  Future<List<WallPhoto>> photosToDetect() => _photosToDetect().get();
+
+  SimpleSelectStatement<$WallPhotosTable, WallPhoto> _photosToDetect() =>
+      select(wallPhotos)
+        ..where((p) => p.detectedOn.isNull() &
+            p.layoutId.isInQuery(selectOnly(layouts)
+              ..addColumns([layouts.id])
+              ..where(layouts.endedOn.isNull())))
+        ..orderBy([(p) => OrderingTerm(expression: p.addedOn),
+                   (p) => OrderingTerm(expression: p.id)]);
+
+  /// A photo's holds, once.
+  Future<List<Hold>> holdsOn(String photoId) =>
+      (select(holds)..where((h) => h.photoId.equals(photoId))).get();
+
+  /// Dates a photo as outlined by the hold model without recording any:
+  /// what finding them on it gave up on, so it isn't tried again and again.
+  Future<void> setDetectedOn(String photoId, DateTime on) =>
+      (update(wallPhotos)..where((p) => p.id.equals(photoId)))
+          .write(WallPhotosCompanion(detectedOn: Value(dateStrFrom(on))));
+
   /// Records what the hold model found on a photo by itself, on [on]: its
   /// detected holds no mark is on are replaced by [found]; holds a tap made
   /// or a mark is on stay, and a found outline mostly over one of them is

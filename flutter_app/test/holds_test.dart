@@ -119,4 +119,18 @@ void main() {
     await expectLater(problem('Two', [onHold(hold.id, a, photoId: other)]),
         throwsArgumentError);
   });
+
+  test("the photos to find holds on: the current layouts', not yet done, "
+      'oldest first', () async {
+    final second = await seedPhoto(db, layout);
+    expect([for (final p in await db.photosToDetect()) p.id], [photo, second]);
+    await db.putDetectedHolds(photo, const [], on: DateTime(2026, 11, 2));
+    expect([for (final p in await db.photosToDetect()) p.id], [second]);
+    await db.setDetectedOn(second, DateTime(2026, 11, 2));
+    expect(await db.photosToDetect(), isEmpty);
+    // A reset's new layout has its own photos; the archived one's are done.
+    await db.resetLayout(wall, startedOn: DateTime(2026, 12, 1));
+    final fresh = await seedPhoto(db, await currentLayoutId(db, wall));
+    expect([for (final p in await db.photosToDetect()) p.id], [fresh]);
+  });
 }
