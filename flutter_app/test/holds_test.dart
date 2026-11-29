@@ -133,4 +133,30 @@ void main() {
     final fresh = await seedPhoto(db, await currentLayoutId(db, wall));
     expect([for (final p in await db.photosToDetect()) p.id], [fresh]);
   });
+
+  test("cleaning up a photo's holds: what it writes is confirmed, what it "
+      "removes goes; a marked hold can't go, and then nothing is written",
+      () async {
+    await problem('Kept', [onHold(null, a)]);
+    final marked = (await db.select(db.holds).get()).single;
+    await db.putDetectedHolds(photo, [
+      HoldsCompanion.insert(photoId: photo, outline: b, cx: 0.5, cy: 0.5, r: 0.05),
+      HoldsCompanion.insert(photoId: photo, outline: b, cx: 0.7, cy: 0.5, r: 0.05),
+    ], on: DateTime(2026, 11, 2));
+    final found = (await db.select(db.holds).get()).where((h) => h.detected).toList();
+
+    await expectLater(db.saveHolds(photo, put: [
+      HoldsCompanion.insert(id: Value(found[0].id), photoId: photo, outline: a,
+          cx: 0.5, cy: 0.5, r: 0.06),
+    ], remove: [marked.id]), throwsA(isA<HoldInUse>()));
+    expect((await db.select(db.holds).get()).where((h) => h.detected), hasLength(2));
+
+    await db.saveHolds(photo, put: [
+      HoldsCompanion.insert(id: Value(found[0].id), photoId: photo, outline: a,
+          cx: 0.5, cy: 0.5, r: 0.06),
+    ], remove: [found[1].id]);
+    final holds = {for (final h in await db.select(db.holds).get()) h.id: h};
+    expect(holds.keys, unorderedEquals([marked.id, found[0].id]));
+    expect((holds[found[0].id]!.detected, holds[found[0].id]!.outline), (false, a));
+  });
 }

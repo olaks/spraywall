@@ -5,6 +5,7 @@ import 'photos/add_photo.dart';
 import 'providers/app_providers.dart';
 import 'providers/theme_provider.dart';
 import 'screens/not_found_screen.dart';
+import 'screens/photos/holds_screen.dart';
 import 'screens/photos/photo_viewer_screen.dart';
 import 'screens/photos/photos_screen.dart';
 import 'screens/problems/problem_editor_screen.dart';
@@ -87,6 +88,13 @@ GoRouter buildRouter() => GoRouter(
                     wallId:  state.pathParameters['wallId']!,
                     photoId: state.pathParameters['photoId']!,
                   ),
+                  routes: [
+                    GoRoute(
+                      path: 'holds',
+                      builder: (_, state) => HoldsScreen(
+                          photoId: state.pathParameters['photoId']!),
+                    ),
+                  ],
                 ),
               ],
             ),

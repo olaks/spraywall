@@ -66,6 +66,9 @@ Manual checklist (spec: Testing Decisions):
   [ ] A tap on a faint outline marks that hold; a long press on one that
       isn't a hold deletes it, and Undo brings it back; one another
       problem marks says which and stays
+  [ ] Photos → a photo → Holds: found holds yellow; delete one, add one
+      by a tap on bare wall and one by Draw, fix an outline; Save, and the
+      editor's faint outlines match; the bottom bar fits on a phone
   [ ] Fix a hold's outline in one problem: the other problems on it show
       the fix; Discard changes leaves it as it was
   [ ] Draw on a phone: one finger draws a hold's outline and the photo

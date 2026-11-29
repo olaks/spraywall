@@ -998,17 +998,40 @@ class AppDatabase extends _$AppDatabase {
   Stream<List<Hold>> watchHolds(String photoId) =>
       (select(holds)..where((h) => h.photoId.equals(photoId))).watch();
 
+  /// The problems marking hold [id], by name, retired ones included.
+  Future<List<String>> holdUsers(String id) =>
+      (selectOnly(problems, distinct: true).join([
+        innerJoin(marks, marks.problemId.equalsExp(problems.id)),
+      ])
+            ..addColumns([problems.name])
+            ..where(marks.holdId.equals(id))
+            ..orderBy([OrderingTerm(expression: problems.name)]))
+          .map((r) => r.read(problems.name)!)
+          .get();
+
+  /// A photo's holds cleaned up in one go (the Holds screen): [put] made or
+  /// replaced, each confirmed (no longer detected), and [remove] deleted.
+  /// Throws [HoldInUse] if one to delete is marked, writing nothing.
+  Future<void> saveHolds(String photoId,
+      {required List<HoldsCompanion> put, required List<String> remove}) =>
+      transaction(() async {
+        for (final id in remove) {
+          final users = await holdUsers(id);
+          if (users.isNotEmpty) throw HoldInUse(users);
+        }
+        await batch((b) {
+          b.deleteWhere(holds, (h) => h.id.isIn(remove) & h.photoId.equals(photoId));
+          for (final h in put) {
+            final row = h.copyWith(photoId: Value(photoId), detected: const Value(false));
+            b.insert(holds, row, onConflict: DoUpdate((_) => row));
+          }
+        });
+      });
+
   /// Deletes a hold no mark is on: one the hold model found that isn't a
   /// hold. Throws [HoldInUse], naming the problems, if a mark is on it.
   Future<Hold> deleteHold(String id) => transaction(() async {
-        final users = await (selectOnly(problems, distinct: true).join([
-          innerJoin(marks, marks.problemId.equalsExp(problems.id)),
-        ])
-              ..addColumns([problems.name])
-              ..where(marks.holdId.equals(id))
-              ..orderBy([OrderingTerm(expression: problems.name)]))
-            .map((r) => r.read(problems.name)!)
-            .get();
+        final users = await holdUsers(id);
         if (users.isNotEmpty) throw HoldInUse(users);
         final hold = await (select(holds)..where((h) => h.id.equals(id)))
             .getSingle();

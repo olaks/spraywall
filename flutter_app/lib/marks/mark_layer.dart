@@ -21,6 +21,9 @@ class MarkLayer extends StatelessWidget {
   final List<EditMark>           marks;
   final String?                  selectedId;
 
+  /// Each shape's colour, where not its role's (the Holds screen).
+  final Color Function(EditMark)? colorOf;
+
   /// The photo's holds no mark here is on, drawn faintly under the marks:
   /// what a tap snaps to. They take no gestures of their own.
   final List<Outline>         holds;
@@ -63,6 +66,7 @@ class MarkLayer extends StatelessWidget {
     required this.controller,
     required this.marks,
     this.selectedId,
+    this.colorOf,
     this.holds = const [],
     this.onTapEmpty,
     this.onLongPressEmpty,
@@ -145,7 +149,7 @@ class MarkLayer extends StatelessWidget {
               onPanUpdate: canMove ? (d) => onMove!(m.id, d.delta) : null,
               child: CustomPaint(
                 painter: _MarkPainter(
-                    m.role,
+                    colorOf?.call(m) ?? roleColors[m.role]!,
                     // The shape in this box's own coordinates.
                     markPath(m.cx, m.cy, m.r, m.outline, photo)
                         .shift(Offset(half, half) - centre),
@@ -283,7 +287,7 @@ extension on MarkLayer {
 }
 
 class _MarkPainter extends CustomPainter {
-  final Role     role;
+  final Color    color;
   final Path     path;
   final double   rPx;
   final double   half;
@@ -291,7 +295,7 @@ class _MarkPainter extends CustomPainter {
   final Outline? outline;
   final bool     selected;
 
-  _MarkPainter(this.role, this.path, this.rPx, this.half, this.zoom,
+  _MarkPainter(this.color, this.path, this.rPx, this.half, this.zoom,
       {required this.outline, required this.selected});
 
   @override
@@ -313,7 +317,7 @@ class _MarkPainter extends CustomPainter {
           ..color       = Colors.white);
       }
     }
-    strokeMark(canvas, path, roleColors[role]!, stroke);
+    strokeMark(canvas, path, color, stroke);
   }
 
   /// Inside the shape, or near enough its centre that a small mark stays
@@ -326,7 +330,7 @@ class _MarkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MarkPainter o) =>
-      o.role != role || o.rPx != rPx || o.zoom != zoom ||
+      o.color != color || o.rPx != rPx || o.zoom != zoom ||
       o.selected != selected || o.half != half || o.outline != outline;
 }
 

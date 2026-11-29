@@ -111,6 +111,15 @@ class _PhotoViewerScreenState extends ConsumerState<PhotoViewerScreen> {
         foregroundColor: Colors.white,
         title: Text(p.label ?? 'Wall photo'),
         actions: [
+          // The holds can be cleaned up while the layout is current.
+          if (ref.watch(layoutProvider(p.layoutId)).value?.endedOn == null)
+            IconButton(
+              key:       const ValueKey('holds'),
+              tooltip:   'Holds',
+              icon:      const Icon(Icons.edit_location_alt_outlined),
+              onPressed: () => context.go(
+                  '/walls/${widget.wallId}/photos/${p.id}/holds'),
+            ),
           IconButton(
             tooltip:    _showProblems ? 'Hide problems' : 'Show problems',
             isSelected: _showProblems,
