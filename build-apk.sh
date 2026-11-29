@@ -9,6 +9,8 @@ if [[ -d "$JDK17" ]]; then
   export PATH="$JAVA_HOME/bin:$PATH"
 fi
 
+# The hold model and ONNX Runtime (ADR 0003): the builds below bundle them.
+"$(dirname "$0")/scripts/fetch_ml.sh"
 cd "$(dirname "$0")/flutter_app"
 
 echo "Building release APK..."

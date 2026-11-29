@@ -278,6 +278,7 @@ class _EditorState extends ConsumerState<_Editor> {
     // Decoded as soon as the photo is on screen, ready for the first tap;
     // the layout's saved outlines likewise.
     ref.watch(photoPixelsProvider(photo.id));
+    ref.watch(holdEmbeddingProvider(photo.id));
     ref.watch(layoutMarksProvider(widget.layout.id));
     final hint     = _marks.marks.isEmpty
         ? null
@@ -329,24 +330,32 @@ class _EditorState extends ConsumerState<_Editor> {
                 controller: view,
                 marks:      _marks.marksOn(photo.id),
                 selectedId: selected?.id,
-                onTapEmpty: (p) {
+                onTapEmpty: (p) async {
                   final (cx, cy) = normalise(p, _photoSize);
                   // A hold another problem has outlined keeps that outline,
-                  // fixed up or not. Otherwise the hold's traced outline
-                  // when the photo's pixels are in and there's a hold to
-                  // trace, else a circle. Zoomed in, the tracer looks closer.
+                  // fixed up or not. Otherwise the hold model's outline when
+                  // it has read the photo; until then (or without it) the
+                  // traced one when the photo's pixels are in and there's a
+                  // hold to trace; else a circle. Zoomed in, the tracer
+                  // looks closer.
                   final saved   = savedOutlineAt([
                     for (final m in ref.read(
                         layoutMarksProvider(widget.layout.id)).value ??
                         const <Mark>[])
                       if (m.photoId == photo.id) ?decodeOutline(m.outline),
                   ], Offset(cx, cy));
+                  final model   = ref.read(holdModelProvider).value;
+                  final seen    = ref.read(holdEmbeddingProvider(photo.id)).value;
                   final pixels  = ref.read(photoPixelsProvider(photo.id)).value;
-                  final outline = saved ?? (pixels == null
-                      ? null
-                      : traceHold(pixels, Offset(cx, cy),
-                          traceRadius(view.value.getMaxScaleOnAxis(),
-                              _photoSize.width)));
+                  final outline = saved ??
+                      (model != null && seen != null
+                          ? await model.outline(seen, Offset(cx, cy))
+                          : pixels == null
+                              ? null
+                              : traceHold(pixels, Offset(cx, cy),
+                                  traceRadius(view.value.getMaxScaleOnAxis(),
+                                      _photoSize.width)));
+                  if (!mounted) return;
                   _marks.place(photo.id, cx, cy,
                       outline: outline, photo: _photoSize);
                 },

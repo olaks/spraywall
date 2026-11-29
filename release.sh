@@ -12,6 +12,8 @@ fi
 
 REPO="olaks/spraywall"
 ROOT="$(cd "$(dirname "$0")" && pwd)"
+# The hold model and ONNX Runtime (ADR 0003): the builds below bundle them.
+"$ROOT/scripts/fetch_ml.sh"
 cd "$ROOT/flutter_app"
 
 VERSION=$(awk -F'[ +]' '/^version:/ {print $2}' pubspec.yaml)

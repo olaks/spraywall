@@ -20,6 +20,10 @@ local.properties
 *.iml
 .idea/
 
+# The hold model and ONNX Runtime: downloaded by scripts/fetch_ml.sh.
+.cache/
+flutter_app/assets/ml/*.onnx
+
 # Local scratch files
 tmp/
 

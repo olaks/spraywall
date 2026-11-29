@@ -107,6 +107,7 @@ Future<void> pumpApp(
       backupParserProvider.overrideWithValue((bytes) async => parseBackup(bytes)),
       shareEncoderProvider.overrideWithValue((image) async => encodeShareJpeg(image)),
       pixelDecoderProvider.overrideWithValue((jpeg) async => decodePixels(jpeg)),
+      holdModelProvider.overrideWith((ref) async => null),
       thumbMakerProvider.overrideWithValue(
           thumbMaker ?? (data) async => makeThumb(data)),
       if (clock != null) clockProvider.overrideWithValue(clock),

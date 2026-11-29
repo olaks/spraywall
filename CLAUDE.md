@@ -16,6 +16,7 @@ Spraywall sets boulder problems on a climbing spray wall: one user marks holds o
 All commands run from `flutter_app/`:
 
 ```bash
+../scripts/fetch_ml.sh                 # download the hold model and ONNX Runtime (once; the Linux build needs it)
 flutter pub get                        # install dependencies
 flutter run -d linux                   # run Linux desktop version
 flutter run -d web-server --web-port 8080  # run web version locally
@@ -64,6 +65,15 @@ the real photos too: `flutter test tool/trace_eval_test.dart` traces taps on
 `sample/<photo>_truth.json` holds reference outlines, it also scores each
 hold's trace against them (mean IoU, and how many leaked or fell short):
 judge a change by that number, not by how many taps got an outline.
+
+Holds are outlined by a small segmentation model (MobileSAM, ADR 0003)
+through ONNX Runtime; the tracer stands in until a photo is encoded and
+wherever the model can't run. The widget tests run without it
+(`holdModelProvider` is null in `pumpApp`), and `test/hold_model_test.dart`
+covers its Dart side. `flutter run -d linux --release -t
+tool/hold_model_probe.dart` (or build that target and run the bundle) runs
+the model through the real runtime against the reference outlines and prints
+its IoU and timings.
 
 Shared helpers live in `test/helpers/`: `openTestDb()` (foreign keys on),
 seed builders that go through the app's own database API, `jpegFixture()`
@@ -143,6 +153,7 @@ Holds in `pubspec.yaml`, worth revisiting when the Flutter SDK or the toolchain 
 
 - `drift` below 2.34.1 — newer versions break `drift_dev`'s schema verifier, and the `drift_dev` release that fixes it needs a newer analyzer than this Flutter SDK allows. Lift both together. `web/drift_worker.js` is compiled from this drift version.
 - `jni` overridden to 1.0.0 and `jni_flutter` to 1.0.3 — both arrive via `path_provider_android` and are Android-only, but they are still compiled for the Linux desktop build, where jni 1.0.1+ fails; jni_flutter 1.1+ needs jni ^1.2. Lift together.
+- `flutter_onnxruntime` pinned at 1.10.0, built against ONNX Runtime 1.28.0. On Linux the runtime is Microsoft's NuGet package, repacked by `scripts/fetch_ml.sh` and pinned by hash in `linux/CMakeLists.txt`, which also puts it in the bundle and gives the plugin an `$ORIGIN` runpath. Moving the plugin means moving that version in both.
 - `file_picker` and `share_plus` held on the win32 5 line (file_picker 12 and share_plus 13 need win32 6; in training_logger that broke the APK via wakelock_plus). Re-check before lifting.
 
 A stale Gradle cache can survive a dependency change and fail the APK build with a missing plugin class; `flutter clean` clears it.

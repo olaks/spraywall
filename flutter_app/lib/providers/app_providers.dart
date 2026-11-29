@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/foundation.dart' show Uint8List;
 import '../database/database.dart';
+import '../marks/hold_model.dart';
 import '../marks/hold_trace.dart';
 import '../problems/browse.dart';
 
@@ -67,6 +68,28 @@ final photoPixelsProvider =
     FutureProvider.autoDispose.family<PhotoPixels?, String>((ref, id) async {
   final image = await ref.watch(photoImageProvider(id).future);
   return image == null ? null : ref.watch(pixelDecoderProvider)(image.data);
+});
+
+/// The hold model, loaded once; null where it can't run (no model files in
+/// the build, the runtime failed). Overridden with null in widget tests.
+final holdModelProvider = FutureProvider<HoldModel?>((ref) => HoldModel.load());
+
+/// A photo read by the hold model's encoder, while the editor shows it;
+/// null without the model. About a second's work, so taps trace until it's
+/// in.
+final holdEmbeddingProvider =
+    FutureProvider.autoDispose.family<HoldEmbedding?, String>((ref, id) async {
+  final model = await ref.watch(holdModelProvider.future);
+  if (model == null) return null;
+  final px = await ref.watch(photoPixelsProvider(id).future);
+  if (px == null) return null;
+  final e = await model.encode(px);
+  if (!ref.mounted) {
+    await e.dispose();
+    return null;
+  }
+  ref.onDispose(e.dispose);
+  return e;
 });
 
 /// Every mark of a layout's problems, for the list's thumbnails.

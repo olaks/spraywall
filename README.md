@@ -198,7 +198,9 @@ You need the [Flutter SDK](https://docs.flutter.dev/get-started/install)
 
 ```bash
 git clone https://github.com/olaks/spraywall.git
-cd spraywall/flutter_app
+cd spraywall
+scripts/fetch_ml.sh          # the hold model and ONNX Runtime, checked by hash
+cd flutter_app
 flutter pub get
 
 flutter run -d linux                         # Linux desktop
@@ -214,6 +216,11 @@ For release builds (`flutter build apk --release`, `flutter build linux
 pinned dependencies, and the COOP/COEP headers the web build needs.
 Maintainers cut releases with `./release.sh` and deploy the web app with
 `./deploy-web.sh`.
+
+Hold outlines come from [MobileSAM](https://github.com/ChaoningZhang/MobileSAM)
+(Apache-2.0; ONNX export by [Acly](https://huggingface.co/Acly/MobileSAM), MIT),
+run on the device with [ONNX Runtime](https://onnxruntime.ai) (MIT). The model
+files are downloaded at build time, not kept in the repository.
 
 Project docs:
 

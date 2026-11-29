@@ -1,0 +1,95 @@
+// Runs the hold model through the real runtime on the desktop, against the
+// reference outlines in ../sample (see trace_eval_test.dart), and prints its
+// IoU and timings:
+//
+//   flutter run -d linux --release -t tool/hold_model_probe.dart
+//
+// Needs scripts/fetch_ml.sh first. It closes itself when done.
+
+// It reports by printing.
+// ignore_for_file: avoid_print
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:flutter/widgets.dart';
+import 'package:image/image.dart' as img;
+import 'package:spraywall/marks/hold_model.dart';
+import 'package:spraywall/marks/hold_trace.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const SizedBox());
+  var sw = Stopwatch()..start();
+  final model = await HoldModel.load();
+  print('probe: model ${model == null ? 'MISSING' : 'loaded'} in ${sw.elapsedMilliseconds} ms');
+  if (model == null) exit(1);
+
+  final truth = jsonDecode(File('../sample/spray_sluppen_truth.json').readAsStringSync())
+      as Map<String, dynamic>;
+  var src = img.decodePng(File('../sample/${truth['photo']}').readAsBytesSync())!;
+  src = src.convert(numChannels: 4);
+  final scale = 2560 / math.max(src.width, src.height);
+  src = img.copyResize(src, width: (src.width * scale).round(),
+      height: (src.height * scale).round(), interpolation: img.Interpolation.average);
+  final px = PhotoPixels(src.width, src.height, src.getBytes(order: img.ChannelOrder.rgba));
+
+  sw = Stopwatch()..start();
+  final e = await model.encode(px);
+  print('probe: encode ${sw.elapsedMilliseconds} ms (${px.width}×${px.height})');
+
+  Uint8List fill(List<Offset> poly) {
+    final m = img.Image(width: px.width, height: px.height, numChannels: 1);
+    img.fillPolygon(m, vertices: [for (final p in poly) img.Point(p.dx, p.dy)],
+        color: img.ColorUint8.rgb(255, 255, 255));
+    return Uint8List.fromList([for (final p in m) p.r > 0 ? 1 : 0]);
+  }
+  final ious = <String, List<double>>{'centre': [], 'off-centre': []};
+  final times = <int>[];
+  for (final h in truth['holds'] as List) {
+    final outline = [
+      for (final p in h['outline'] as List)
+        Offset((p as List)[0] * scale, p[1] * scale),
+    ];
+    final t = fill(outline);
+    final tx = (h['tap'] as List)[0] * scale, ty = h['tap'][1] * scale;
+    final taps = [Offset(tx, ty)];
+    for (final (dx, dy) in const [(1, 0), (-1, 0), (0, 1), (0, -1)]) {
+      var r = 0;
+      bool inside(int r) {
+        final x = (tx + dx * r).round(), y = (ty + dy * r).round();
+        return x >= 0 && y >= 0 && x < px.width && y < px.height && t[y * px.width + x] == 1;
+      }
+      while (inside(r + 1)) {
+        r++;
+      }
+      taps.add(Offset(tx + dx * r / 2, ty + dy * r / 2));
+    }
+    for (final (k, tap) in taps.indexed) {
+      sw = Stopwatch()..start();
+      final o = await model.outline(e, Offset(tap.dx / px.width, tap.dy / px.height));
+      times.add(sw.elapsedMilliseconds);
+      var iou = 0.0;
+      if (o != null) {
+        final m = fill([for (final p in o) Offset(p.dx * px.width, p.dy * px.height)]);
+        var inter = 0, union = 0;
+        for (var i = 0; i < t.length; i++) {
+          inter += t[i] & m[i];
+          union += t[i] | m[i];
+        }
+        iou = inter / union;
+      }
+      ious[k == 0 ? 'centre' : 'off-centre']!.add(iou);
+    }
+  }
+  for (final MapEntry(:key, :value) in ious.entries) {
+    print('probe: $key mean IoU ${(value.reduce((a, b) => a + b) / value.length).toStringAsFixed(2)}, '
+        'good ${value.where((v) => v >= 0.7).length}/${value.length}');
+  }
+  times.sort();
+  print('probe: decode median ${times[times.length ~/ 2]} ms, max ${times.last} ms');
+  await e.dispose();
+  exit(0);
+}

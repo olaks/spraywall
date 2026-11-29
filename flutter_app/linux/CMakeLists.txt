@@ -72,6 +72,19 @@ set_target_properties(${BINARY_NAME}
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# ONNX Runtime for the hold model: Microsoft's own binaries, from the NuGet
+# package scripts/fetch_ml.sh downloads and repacks, never a system copy or
+# the plugin's default mirror.
+set(USE_SYSTEM_ONNXRUNTIME OFF CACHE BOOL "" FORCE)
+set(ONNXRUNTIME_ARCHIVE_PATH
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../.cache/ml/onnxruntime-linux-x64-1.28.0.tgz")
+if(NOT EXISTS "${ONNXRUNTIME_ARCHIVE_PATH}")
+  message(FATAL_ERROR "ONNX Runtime is missing: run scripts/fetch_ml.sh first.")
+endif()
+set(ONNXRUNTIME_URL "file://${ONNXRUNTIME_ARCHIVE_PATH}")
+set(ONNXRUNTIME_SHA256
+    "d2e06938aa322b1fddd5ba74145854a3348a5f1fb68dd769f615d9dd7ccaca6b")
+
 include(flutter/generated_plugins.cmake)
 
 
@@ -105,6 +118,20 @@ foreach(bundled_library ${PLUGIN_BUNDLED_LIBRARIES})
     DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endforeach(bundled_library)
+
+# ONNX Runtime goes in the bundle under its SONAME, the real file (the
+# plugin bundles only a link to it), and the plugin finds it next to itself
+# ($ORIGIN) wherever the bundle is unpacked, not in this build tree. The
+# executable's link finds it through rpath-link, so no build path is kept.
+set(ONNXRUNTIME_LIB_DIR
+    "${CMAKE_BINARY_DIR}/plugins/flutter_onnxruntime/onnxruntime/onnxruntime-linux-x64-1.28.0/lib")
+set_target_properties(flutter_onnxruntime_plugin PROPERTIES
+  BUILD_WITH_INSTALL_RPATH TRUE
+  INSTALL_RPATH "$ORIGIN")
+target_link_options(${BINARY_NAME} PRIVATE "-Wl,-rpath-link,${ONNXRUNTIME_LIB_DIR}")
+install(FILES "${ONNXRUNTIME_LIB_DIR}/libonnxruntime.so.1"
+  DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")

@@ -49,6 +49,7 @@ dependencies:
   # Browser APIs (navigator.storage.persist, the backup download) without
   # dart:html.
   web: ^1.1.1
+  flutter_onnxruntime: 1.10.0
 
 dev_dependencies:
   flutter_test:
@@ -61,6 +62,12 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  # The hold model, downloaded by scripts/fetch_ml.sh (not committed). The
+  # folder is declared, not its files, so the tests and an app without them
+  # still run, tracing holds instead. (The Linux build needs the script
+  # anyway, for ONNX Runtime.)
+  assets:
+    - assets/ml/
 
 dependency_overrides:
   # jni arrives transitively through path_provider_android and is only used on
