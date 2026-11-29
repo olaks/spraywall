@@ -173,7 +173,7 @@ void main() {
     await db.createProblem(layoutId: layout, name: 'Older',
         setOn: DateTime(2026, 11, 20), marks: [
       (id: newId(), photoId: photo, role: Role.hand,
-       cx: c.cx, cy: c.cy, r: c.r, outline: encodeOutline(fixed)),
+       cx: c.cx, cy: c.cy, r: c.r, outline: encodeOutline(fixed), holdId: null),
     ]);
     await pumpApp(tester, db);
     await goTo(tester, '/walls/$wall/problems/new');

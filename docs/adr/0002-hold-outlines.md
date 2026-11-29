@@ -1,3 +1,5 @@
+> Superseded in part: holds are recorded since ADR 0004, and outlined by a model since ADR 0003.
+
 # Hold outlines beside circles, each mark keeping its circle
 
 A mark can be a hold's outline, traced on the device from the photo where a tap lands on a hold. Circles stay: they are the fallback where tracing can't tell a hold from the wall (a pale hold on pale plywood), and every mark made before schema v2 is one. A nullable `Marks.outline` holds the outline as `x y x y …` text, each number 0..1 of the photo's width or height like the centre. Every mark still has `cx`, `cy` and `r`: on an outline mark they are the circle around it. That keeps the minimum tap target, the thumbnails' floor size and a cheap overlap rejection working unchanged, and keeps an outline readable as a circle by anything that ignores the column. Converting old circles into polygons would have left one code path but lost what the user drew, and there is no way back from it.

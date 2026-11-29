@@ -60,6 +60,28 @@ class WallPhotos extends Table {
   IntColumn  get height    => integer()();
   TextColumn get addedOn   => text()();
   TextColumn get label     => text().nullable()();
+  /// When the hold model last outlined the photo's holds by itself; null
+  /// until it has (docs/adr/0004-recorded-holds.md).
+  TextColumn get detectedOn => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// A hold as outlined on one wall photo (docs/adr/0004-recorded-holds.md).
+/// `outline` is its points as `x y x y …`, each 0..1 of the photo's width or
+/// height (`lib/marks/outline.dart`); `cx`/`cy`/`r` the circle around it,
+/// normalised like a mark's. `detected` while it is the hold model's own
+/// outline that no tap has confirmed: a tap on it outlines the hold afresh.
+@TableIndex(name: 'holds_photo', columns: {#photoId})
+class Holds extends Table {
+  TextColumn get id       => text().clientDefault(newId)();
+  TextColumn get photoId  => text().references(WallPhotos, #id)();
+  TextColumn get outline  => text()();
+  RealColumn get cx       => real()();
+  RealColumn get cy       => real()();
+  RealColumn get r        => real()();
+  BoolColumn get detected => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -95,24 +117,26 @@ class Problems extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// A hold marked on one wall photo: a circle, or the hold's outline.
+/// A hold marked on one wall photo for a problem: on a [Holds] row
+/// (`holdId`), whose outline it shows, or a circle where no hold was found.
 /// `cx`/`cy` are 0..1 of the photo's width and height; `r` is a fraction of
-/// its **width**, so a circle stays round on a portrait photo. On an outline
-/// mark they are the circle around the outline (docs/adr/0002-hold-outlines.md).
-/// `outline` is null for a circle, otherwise its points as `x y x y …`, each
-/// 0..1 of width or height (`lib/marks/outline.dart`). Marks draw in
-/// insertion order.
+/// its **width**, so a circle stays round on a portrait photo. On a hold's
+/// mark they are the hold's circle as it was when the mark was written: read
+/// marks as [Mark], which takes the hold's own. Marks draw in insertion
+/// order.
+@DataClassName('MarkRow')
 @TableIndex(name: 'marks_problem', columns: {#problemId})
 @TableIndex(name: 'marks_photo',   columns: {#photoId})
+@TableIndex(name: 'marks_hold',    columns: {#holdId})
 class Marks extends Table {
   TextColumn get id        => text().clientDefault(newId)();
   TextColumn get problemId => text().references(Problems, #id)();
   TextColumn get photoId   => text().references(WallPhotos, #id)();
+  TextColumn get holdId    => text().nullable().references(Holds, #id)();
   IntColumn  get role      => intEnum<Role>()();
   RealColumn get cx        => real()();
   RealColumn get cy        => real()();
   RealColumn get r         => real()();
-  TextColumn get outline   => text().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};

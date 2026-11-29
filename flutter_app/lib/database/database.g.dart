@@ -798,6 +798,17 @@ class $WallPhotosTable extends WallPhotos
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _detectedOnMeta = const VerificationMeta(
+    'detectedOn',
+  );
+  @override
+  late final GeneratedColumn<String> detectedOn = GeneratedColumn<String>(
+    'detected_on',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -807,6 +818,7 @@ class $WallPhotosTable extends WallPhotos
     height,
     addedOn,
     label,
+    detectedOn,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -869,6 +881,12 @@ class $WallPhotosTable extends WallPhotos
         label.isAcceptableOrUnknown(data['label']!, _labelMeta),
       );
     }
+    if (data.containsKey('detected_on')) {
+      context.handle(
+        _detectedOnMeta,
+        detectedOn.isAcceptableOrUnknown(data['detected_on']!, _detectedOnMeta),
+      );
+    }
     return context;
   }
 
@@ -906,6 +924,10 @@ class $WallPhotosTable extends WallPhotos
         DriftSqlType.string,
         data['${effectivePrefix}label'],
       ),
+      detectedOn: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}detected_on'],
+      ),
     );
   }
 
@@ -923,6 +945,10 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
   final int height;
   final String addedOn;
   final String? label;
+
+  /// When the hold model last outlined the photo's holds by itself; null
+  /// until it has (docs/adr/0004-recorded-holds.md).
+  final String? detectedOn;
   const WallPhoto({
     required this.id,
     required this.layoutId,
@@ -931,6 +957,7 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
     required this.height,
     required this.addedOn,
     this.label,
+    this.detectedOn,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -943,6 +970,9 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
     map['added_on'] = Variable<String>(addedOn);
     if (!nullToAbsent || label != null) {
       map['label'] = Variable<String>(label);
+    }
+    if (!nullToAbsent || detectedOn != null) {
+      map['detected_on'] = Variable<String>(detectedOn);
     }
     return map;
   }
@@ -958,6 +988,9 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
       label: label == null && nullToAbsent
           ? const Value.absent()
           : Value(label),
+      detectedOn: detectedOn == null && nullToAbsent
+          ? const Value.absent()
+          : Value(detectedOn),
     );
   }
 
@@ -974,6 +1007,7 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
       height: serializer.fromJson<int>(json['height']),
       addedOn: serializer.fromJson<String>(json['addedOn']),
       label: serializer.fromJson<String?>(json['label']),
+      detectedOn: serializer.fromJson<String?>(json['detectedOn']),
     );
   }
   @override
@@ -987,6 +1021,7 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
       'height': serializer.toJson<int>(height),
       'addedOn': serializer.toJson<String>(addedOn),
       'label': serializer.toJson<String?>(label),
+      'detectedOn': serializer.toJson<String?>(detectedOn),
     };
   }
 
@@ -998,6 +1033,7 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
     int? height,
     String? addedOn,
     Value<String?> label = const Value.absent(),
+    Value<String?> detectedOn = const Value.absent(),
   }) => WallPhoto(
     id: id ?? this.id,
     layoutId: layoutId ?? this.layoutId,
@@ -1006,6 +1042,7 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
     height: height ?? this.height,
     addedOn: addedOn ?? this.addedOn,
     label: label.present ? label.value : this.label,
+    detectedOn: detectedOn.present ? detectedOn.value : this.detectedOn,
   );
   WallPhoto copyWithCompanion(WallPhotosCompanion data) {
     return WallPhoto(
@@ -1016,6 +1053,9 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
       height: data.height.present ? data.height.value : this.height,
       addedOn: data.addedOn.present ? data.addedOn.value : this.addedOn,
       label: data.label.present ? data.label.value : this.label,
+      detectedOn: data.detectedOn.present
+          ? data.detectedOn.value
+          : this.detectedOn,
     );
   }
 
@@ -1028,14 +1068,23 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
           ..write('width: $width, ')
           ..write('height: $height, ')
           ..write('addedOn: $addedOn, ')
-          ..write('label: $label')
+          ..write('label: $label, ')
+          ..write('detectedOn: $detectedOn')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, layoutId, sortOrder, width, height, addedOn, label);
+  int get hashCode => Object.hash(
+    id,
+    layoutId,
+    sortOrder,
+    width,
+    height,
+    addedOn,
+    label,
+    detectedOn,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1046,7 +1095,8 @@ class WallPhoto extends DataClass implements Insertable<WallPhoto> {
           other.width == this.width &&
           other.height == this.height &&
           other.addedOn == this.addedOn &&
-          other.label == this.label);
+          other.label == this.label &&
+          other.detectedOn == this.detectedOn);
 }
 
 class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
@@ -1057,6 +1107,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
   final Value<int> height;
   final Value<String> addedOn;
   final Value<String?> label;
+  final Value<String?> detectedOn;
   final Value<int> rowid;
   const WallPhotosCompanion({
     this.id = const Value.absent(),
@@ -1066,6 +1117,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
     this.height = const Value.absent(),
     this.addedOn = const Value.absent(),
     this.label = const Value.absent(),
+    this.detectedOn = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   WallPhotosCompanion.insert({
@@ -1076,6 +1128,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
     required int height,
     required String addedOn,
     this.label = const Value.absent(),
+    this.detectedOn = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : layoutId = Value(layoutId),
        sortOrder = Value(sortOrder),
@@ -1090,6 +1143,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
     Expression<int>? height,
     Expression<String>? addedOn,
     Expression<String>? label,
+    Expression<String>? detectedOn,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1100,6 +1154,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
       if (height != null) 'height': height,
       if (addedOn != null) 'added_on': addedOn,
       if (label != null) 'label': label,
+      if (detectedOn != null) 'detected_on': detectedOn,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1112,6 +1167,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
     Value<int>? height,
     Value<String>? addedOn,
     Value<String?>? label,
+    Value<String?>? detectedOn,
     Value<int>? rowid,
   }) {
     return WallPhotosCompanion(
@@ -1122,6 +1178,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
       height: height ?? this.height,
       addedOn: addedOn ?? this.addedOn,
       label: label ?? this.label,
+      detectedOn: detectedOn ?? this.detectedOn,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1150,6 +1207,9 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
     if (label.present) {
       map['label'] = Variable<String>(label.value);
     }
+    if (detectedOn.present) {
+      map['detected_on'] = Variable<String>(detectedOn.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1166,6 +1226,7 @@ class WallPhotosCompanion extends UpdateCompanion<WallPhoto> {
           ..write('height: $height, ')
           ..write('addedOn: $addedOn, ')
           ..write('label: $label, ')
+          ..write('detectedOn: $detectedOn, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1438,6 +1499,448 @@ class WallPhotoBytesCompanion extends UpdateCompanion<WallPhotoImage> {
           ..write('photoId: $photoId, ')
           ..write('data: $data, ')
           ..write('thumb: $thumb, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $HoldsTable extends Holds with TableInfo<$HoldsTable, Hold> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $HoldsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    clientDefault: newId,
+  );
+  static const VerificationMeta _photoIdMeta = const VerificationMeta(
+    'photoId',
+  );
+  @override
+  late final GeneratedColumn<String> photoId = GeneratedColumn<String>(
+    'photo_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES wall_photos (id)',
+    ),
+  );
+  static const VerificationMeta _outlineMeta = const VerificationMeta(
+    'outline',
+  );
+  @override
+  late final GeneratedColumn<String> outline = GeneratedColumn<String>(
+    'outline',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cxMeta = const VerificationMeta('cx');
+  @override
+  late final GeneratedColumn<double> cx = GeneratedColumn<double>(
+    'cx',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _cyMeta = const VerificationMeta('cy');
+  @override
+  late final GeneratedColumn<double> cy = GeneratedColumn<double>(
+    'cy',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rMeta = const VerificationMeta('r');
+  @override
+  late final GeneratedColumn<double> r = GeneratedColumn<double>(
+    'r',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _detectedMeta = const VerificationMeta(
+    'detected',
+  );
+  @override
+  late final GeneratedColumn<bool> detected = GeneratedColumn<bool>(
+    'detected',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("detected" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    photoId,
+    outline,
+    cx,
+    cy,
+    r,
+    detected,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'holds';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<Hold> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('photo_id')) {
+      context.handle(
+        _photoIdMeta,
+        photoId.isAcceptableOrUnknown(data['photo_id']!, _photoIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_photoIdMeta);
+    }
+    if (data.containsKey('outline')) {
+      context.handle(
+        _outlineMeta,
+        outline.isAcceptableOrUnknown(data['outline']!, _outlineMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outlineMeta);
+    }
+    if (data.containsKey('cx')) {
+      context.handle(_cxMeta, cx.isAcceptableOrUnknown(data['cx']!, _cxMeta));
+    } else if (isInserting) {
+      context.missing(_cxMeta);
+    }
+    if (data.containsKey('cy')) {
+      context.handle(_cyMeta, cy.isAcceptableOrUnknown(data['cy']!, _cyMeta));
+    } else if (isInserting) {
+      context.missing(_cyMeta);
+    }
+    if (data.containsKey('r')) {
+      context.handle(_rMeta, r.isAcceptableOrUnknown(data['r']!, _rMeta));
+    } else if (isInserting) {
+      context.missing(_rMeta);
+    }
+    if (data.containsKey('detected')) {
+      context.handle(
+        _detectedMeta,
+        detected.isAcceptableOrUnknown(data['detected']!, _detectedMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  Hold map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return Hold(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      photoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}photo_id'],
+      )!,
+      outline: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outline'],
+      )!,
+      cx: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}cx'],
+      )!,
+      cy: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}cy'],
+      )!,
+      r: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}r'],
+      )!,
+      detected: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}detected'],
+      )!,
+    );
+  }
+
+  @override
+  $HoldsTable createAlias(String alias) {
+    return $HoldsTable(attachedDatabase, alias);
+  }
+}
+
+class Hold extends DataClass implements Insertable<Hold> {
+  final String id;
+  final String photoId;
+  final String outline;
+  final double cx;
+  final double cy;
+  final double r;
+  final bool detected;
+  const Hold({
+    required this.id,
+    required this.photoId,
+    required this.outline,
+    required this.cx,
+    required this.cy,
+    required this.r,
+    required this.detected,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['photo_id'] = Variable<String>(photoId);
+    map['outline'] = Variable<String>(outline);
+    map['cx'] = Variable<double>(cx);
+    map['cy'] = Variable<double>(cy);
+    map['r'] = Variable<double>(r);
+    map['detected'] = Variable<bool>(detected);
+    return map;
+  }
+
+  HoldsCompanion toCompanion(bool nullToAbsent) {
+    return HoldsCompanion(
+      id: Value(id),
+      photoId: Value(photoId),
+      outline: Value(outline),
+      cx: Value(cx),
+      cy: Value(cy),
+      r: Value(r),
+      detected: Value(detected),
+    );
+  }
+
+  factory Hold.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return Hold(
+      id: serializer.fromJson<String>(json['id']),
+      photoId: serializer.fromJson<String>(json['photoId']),
+      outline: serializer.fromJson<String>(json['outline']),
+      cx: serializer.fromJson<double>(json['cx']),
+      cy: serializer.fromJson<double>(json['cy']),
+      r: serializer.fromJson<double>(json['r']),
+      detected: serializer.fromJson<bool>(json['detected']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'photoId': serializer.toJson<String>(photoId),
+      'outline': serializer.toJson<String>(outline),
+      'cx': serializer.toJson<double>(cx),
+      'cy': serializer.toJson<double>(cy),
+      'r': serializer.toJson<double>(r),
+      'detected': serializer.toJson<bool>(detected),
+    };
+  }
+
+  Hold copyWith({
+    String? id,
+    String? photoId,
+    String? outline,
+    double? cx,
+    double? cy,
+    double? r,
+    bool? detected,
+  }) => Hold(
+    id: id ?? this.id,
+    photoId: photoId ?? this.photoId,
+    outline: outline ?? this.outline,
+    cx: cx ?? this.cx,
+    cy: cy ?? this.cy,
+    r: r ?? this.r,
+    detected: detected ?? this.detected,
+  );
+  Hold copyWithCompanion(HoldsCompanion data) {
+    return Hold(
+      id: data.id.present ? data.id.value : this.id,
+      photoId: data.photoId.present ? data.photoId.value : this.photoId,
+      outline: data.outline.present ? data.outline.value : this.outline,
+      cx: data.cx.present ? data.cx.value : this.cx,
+      cy: data.cy.present ? data.cy.value : this.cy,
+      r: data.r.present ? data.r.value : this.r,
+      detected: data.detected.present ? data.detected.value : this.detected,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('Hold(')
+          ..write('id: $id, ')
+          ..write('photoId: $photoId, ')
+          ..write('outline: $outline, ')
+          ..write('cx: $cx, ')
+          ..write('cy: $cy, ')
+          ..write('r: $r, ')
+          ..write('detected: $detected')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, photoId, outline, cx, cy, r, detected);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is Hold &&
+          other.id == this.id &&
+          other.photoId == this.photoId &&
+          other.outline == this.outline &&
+          other.cx == this.cx &&
+          other.cy == this.cy &&
+          other.r == this.r &&
+          other.detected == this.detected);
+}
+
+class HoldsCompanion extends UpdateCompanion<Hold> {
+  final Value<String> id;
+  final Value<String> photoId;
+  final Value<String> outline;
+  final Value<double> cx;
+  final Value<double> cy;
+  final Value<double> r;
+  final Value<bool> detected;
+  final Value<int> rowid;
+  const HoldsCompanion({
+    this.id = const Value.absent(),
+    this.photoId = const Value.absent(),
+    this.outline = const Value.absent(),
+    this.cx = const Value.absent(),
+    this.cy = const Value.absent(),
+    this.r = const Value.absent(),
+    this.detected = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  HoldsCompanion.insert({
+    this.id = const Value.absent(),
+    required String photoId,
+    required String outline,
+    required double cx,
+    required double cy,
+    required double r,
+    this.detected = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : photoId = Value(photoId),
+       outline = Value(outline),
+       cx = Value(cx),
+       cy = Value(cy),
+       r = Value(r);
+  static Insertable<Hold> custom({
+    Expression<String>? id,
+    Expression<String>? photoId,
+    Expression<String>? outline,
+    Expression<double>? cx,
+    Expression<double>? cy,
+    Expression<double>? r,
+    Expression<bool>? detected,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (photoId != null) 'photo_id': photoId,
+      if (outline != null) 'outline': outline,
+      if (cx != null) 'cx': cx,
+      if (cy != null) 'cy': cy,
+      if (r != null) 'r': r,
+      if (detected != null) 'detected': detected,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  HoldsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? photoId,
+    Value<String>? outline,
+    Value<double>? cx,
+    Value<double>? cy,
+    Value<double>? r,
+    Value<bool>? detected,
+    Value<int>? rowid,
+  }) {
+    return HoldsCompanion(
+      id: id ?? this.id,
+      photoId: photoId ?? this.photoId,
+      outline: outline ?? this.outline,
+      cx: cx ?? this.cx,
+      cy: cy ?? this.cy,
+      r: r ?? this.r,
+      detected: detected ?? this.detected,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (photoId.present) {
+      map['photo_id'] = Variable<String>(photoId.value);
+    }
+    if (outline.present) {
+      map['outline'] = Variable<String>(outline.value);
+    }
+    if (cx.present) {
+      map['cx'] = Variable<double>(cx.value);
+    }
+    if (cy.present) {
+      map['cy'] = Variable<double>(cy.value);
+    }
+    if (r.present) {
+      map['r'] = Variable<double>(r.value);
+    }
+    if (detected.present) {
+      map['detected'] = Variable<bool>(detected.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('HoldsCompanion(')
+          ..write('id: $id, ')
+          ..write('photoId: $photoId, ')
+          ..write('outline: $outline, ')
+          ..write('cx: $cx, ')
+          ..write('cy: $cy, ')
+          ..write('r: $r, ')
+          ..write('detected: $detected, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1900,7 +2403,7 @@ class ProblemsCompanion extends UpdateCompanion<Problem> {
   }
 }
 
-class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
+class $MarksTable extends Marks with TableInfo<$MarksTable, MarkRow> {
   @override
   final GeneratedDatabase attachedDatabase;
   final String? _alias;
@@ -1943,6 +2446,18 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
       'REFERENCES wall_photos (id)',
     ),
   );
+  static const VerificationMeta _holdIdMeta = const VerificationMeta('holdId');
+  @override
+  late final GeneratedColumn<String> holdId = GeneratedColumn<String>(
+    'hold_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES holds (id)',
+    ),
+  );
   @override
   late final GeneratedColumnWithTypeConverter<Role, int> role =
       GeneratedColumn<int>(
@@ -1979,27 +2494,16 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
     type: DriftSqlType.double,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _outlineMeta = const VerificationMeta(
-    'outline',
-  );
-  @override
-  late final GeneratedColumn<String> outline = GeneratedColumn<String>(
-    'outline',
-    aliasedName,
-    true,
-    type: DriftSqlType.string,
-    requiredDuringInsert: false,
-  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
     problemId,
     photoId,
+    holdId,
     role,
     cx,
     cy,
     r,
-    outline,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -2008,7 +2512,7 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
   static const String $name = 'marks';
   @override
   VerificationContext validateIntegrity(
-    Insertable<Mark> instance, {
+    Insertable<MarkRow> instance, {
     bool isInserting = false,
   }) {
     final context = VerificationContext();
@@ -2032,6 +2536,12 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
     } else if (isInserting) {
       context.missing(_photoIdMeta);
     }
+    if (data.containsKey('hold_id')) {
+      context.handle(
+        _holdIdMeta,
+        holdId.isAcceptableOrUnknown(data['hold_id']!, _holdIdMeta),
+      );
+    }
     if (data.containsKey('cx')) {
       context.handle(_cxMeta, cx.isAcceptableOrUnknown(data['cx']!, _cxMeta));
     } else if (isInserting) {
@@ -2047,21 +2557,15 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
     } else if (isInserting) {
       context.missing(_rMeta);
     }
-    if (data.containsKey('outline')) {
-      context.handle(
-        _outlineMeta,
-        outline.isAcceptableOrUnknown(data['outline']!, _outlineMeta),
-      );
-    }
     return context;
   }
 
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
-  Mark map(Map<String, dynamic> data, {String? tablePrefix}) {
+  MarkRow map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
-    return Mark(
+    return MarkRow(
       id: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}id'],
@@ -2074,6 +2578,10 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
         DriftSqlType.string,
         data['${effectivePrefix}photo_id'],
       )!,
+      holdId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}hold_id'],
+      ),
       role: $MarksTable.$converterrole.fromSql(
         attachedDatabase.typeMapping.read(
           DriftSqlType.int,
@@ -2092,10 +2600,6 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
         DriftSqlType.double,
         data['${effectivePrefix}r'],
       )!,
-      outline: attachedDatabase.typeMapping.read(
-        DriftSqlType.string,
-        data['${effectivePrefix}outline'],
-      ),
     );
   }
 
@@ -2108,24 +2612,24 @@ class $MarksTable extends Marks with TableInfo<$MarksTable, Mark> {
       const EnumIndexConverter<Role>(Role.values);
 }
 
-class Mark extends DataClass implements Insertable<Mark> {
+class MarkRow extends DataClass implements Insertable<MarkRow> {
   final String id;
   final String problemId;
   final String photoId;
+  final String? holdId;
   final Role role;
   final double cx;
   final double cy;
   final double r;
-  final String? outline;
-  const Mark({
+  const MarkRow({
     required this.id,
     required this.problemId,
     required this.photoId,
+    this.holdId,
     required this.role,
     required this.cx,
     required this.cy,
     required this.r,
-    this.outline,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2133,15 +2637,15 @@ class Mark extends DataClass implements Insertable<Mark> {
     map['id'] = Variable<String>(id);
     map['problem_id'] = Variable<String>(problemId);
     map['photo_id'] = Variable<String>(photoId);
+    if (!nullToAbsent || holdId != null) {
+      map['hold_id'] = Variable<String>(holdId);
+    }
     {
       map['role'] = Variable<int>($MarksTable.$converterrole.toSql(role));
     }
     map['cx'] = Variable<double>(cx);
     map['cy'] = Variable<double>(cy);
     map['r'] = Variable<double>(r);
-    if (!nullToAbsent || outline != null) {
-      map['outline'] = Variable<String>(outline);
-    }
     return map;
   }
 
@@ -2150,32 +2654,32 @@ class Mark extends DataClass implements Insertable<Mark> {
       id: Value(id),
       problemId: Value(problemId),
       photoId: Value(photoId),
+      holdId: holdId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(holdId),
       role: Value(role),
       cx: Value(cx),
       cy: Value(cy),
       r: Value(r),
-      outline: outline == null && nullToAbsent
-          ? const Value.absent()
-          : Value(outline),
     );
   }
 
-  factory Mark.fromJson(
+  factory MarkRow.fromJson(
     Map<String, dynamic> json, {
     ValueSerializer? serializer,
   }) {
     serializer ??= driftRuntimeOptions.defaultSerializer;
-    return Mark(
+    return MarkRow(
       id: serializer.fromJson<String>(json['id']),
       problemId: serializer.fromJson<String>(json['problemId']),
       photoId: serializer.fromJson<String>(json['photoId']),
+      holdId: serializer.fromJson<String?>(json['holdId']),
       role: $MarksTable.$converterrole.fromJson(
         serializer.fromJson<int>(json['role']),
       ),
       cx: serializer.fromJson<double>(json['cx']),
       cy: serializer.fromJson<double>(json['cy']),
       r: serializer.fromJson<double>(json['r']),
-      outline: serializer.fromJson<String?>(json['outline']),
     );
   }
   @override
@@ -2185,108 +2689,108 @@ class Mark extends DataClass implements Insertable<Mark> {
       'id': serializer.toJson<String>(id),
       'problemId': serializer.toJson<String>(problemId),
       'photoId': serializer.toJson<String>(photoId),
+      'holdId': serializer.toJson<String?>(holdId),
       'role': serializer.toJson<int>($MarksTable.$converterrole.toJson(role)),
       'cx': serializer.toJson<double>(cx),
       'cy': serializer.toJson<double>(cy),
       'r': serializer.toJson<double>(r),
-      'outline': serializer.toJson<String?>(outline),
     };
   }
 
-  Mark copyWith({
+  MarkRow copyWith({
     String? id,
     String? problemId,
     String? photoId,
+    Value<String?> holdId = const Value.absent(),
     Role? role,
     double? cx,
     double? cy,
     double? r,
-    Value<String?> outline = const Value.absent(),
-  }) => Mark(
+  }) => MarkRow(
     id: id ?? this.id,
     problemId: problemId ?? this.problemId,
     photoId: photoId ?? this.photoId,
+    holdId: holdId.present ? holdId.value : this.holdId,
     role: role ?? this.role,
     cx: cx ?? this.cx,
     cy: cy ?? this.cy,
     r: r ?? this.r,
-    outline: outline.present ? outline.value : this.outline,
   );
-  Mark copyWithCompanion(MarksCompanion data) {
-    return Mark(
+  MarkRow copyWithCompanion(MarksCompanion data) {
+    return MarkRow(
       id: data.id.present ? data.id.value : this.id,
       problemId: data.problemId.present ? data.problemId.value : this.problemId,
       photoId: data.photoId.present ? data.photoId.value : this.photoId,
+      holdId: data.holdId.present ? data.holdId.value : this.holdId,
       role: data.role.present ? data.role.value : this.role,
       cx: data.cx.present ? data.cx.value : this.cx,
       cy: data.cy.present ? data.cy.value : this.cy,
       r: data.r.present ? data.r.value : this.r,
-      outline: data.outline.present ? data.outline.value : this.outline,
     );
   }
 
   @override
   String toString() {
-    return (StringBuffer('Mark(')
+    return (StringBuffer('MarkRow(')
           ..write('id: $id, ')
           ..write('problemId: $problemId, ')
           ..write('photoId: $photoId, ')
+          ..write('holdId: $holdId, ')
           ..write('role: $role, ')
           ..write('cx: $cx, ')
           ..write('cy: $cy, ')
-          ..write('r: $r, ')
-          ..write('outline: $outline')
+          ..write('r: $r')
           ..write(')'))
         .toString();
   }
 
   @override
   int get hashCode =>
-      Object.hash(id, problemId, photoId, role, cx, cy, r, outline);
+      Object.hash(id, problemId, photoId, holdId, role, cx, cy, r);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      (other is Mark &&
+      (other is MarkRow &&
           other.id == this.id &&
           other.problemId == this.problemId &&
           other.photoId == this.photoId &&
+          other.holdId == this.holdId &&
           other.role == this.role &&
           other.cx == this.cx &&
           other.cy == this.cy &&
-          other.r == this.r &&
-          other.outline == this.outline);
+          other.r == this.r);
 }
 
-class MarksCompanion extends UpdateCompanion<Mark> {
+class MarksCompanion extends UpdateCompanion<MarkRow> {
   final Value<String> id;
   final Value<String> problemId;
   final Value<String> photoId;
+  final Value<String?> holdId;
   final Value<Role> role;
   final Value<double> cx;
   final Value<double> cy;
   final Value<double> r;
-  final Value<String?> outline;
   final Value<int> rowid;
   const MarksCompanion({
     this.id = const Value.absent(),
     this.problemId = const Value.absent(),
     this.photoId = const Value.absent(),
+    this.holdId = const Value.absent(),
     this.role = const Value.absent(),
     this.cx = const Value.absent(),
     this.cy = const Value.absent(),
     this.r = const Value.absent(),
-    this.outline = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   MarksCompanion.insert({
     this.id = const Value.absent(),
     required String problemId,
     required String photoId,
+    this.holdId = const Value.absent(),
     required Role role,
     required double cx,
     required double cy,
     required double r,
-    this.outline = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : problemId = Value(problemId),
        photoId = Value(photoId),
@@ -2294,26 +2798,26 @@ class MarksCompanion extends UpdateCompanion<Mark> {
        cx = Value(cx),
        cy = Value(cy),
        r = Value(r);
-  static Insertable<Mark> custom({
+  static Insertable<MarkRow> custom({
     Expression<String>? id,
     Expression<String>? problemId,
     Expression<String>? photoId,
+    Expression<String>? holdId,
     Expression<int>? role,
     Expression<double>? cx,
     Expression<double>? cy,
     Expression<double>? r,
-    Expression<String>? outline,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (problemId != null) 'problem_id': problemId,
       if (photoId != null) 'photo_id': photoId,
+      if (holdId != null) 'hold_id': holdId,
       if (role != null) 'role': role,
       if (cx != null) 'cx': cx,
       if (cy != null) 'cy': cy,
       if (r != null) 'r': r,
-      if (outline != null) 'outline': outline,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2322,22 +2826,22 @@ class MarksCompanion extends UpdateCompanion<Mark> {
     Value<String>? id,
     Value<String>? problemId,
     Value<String>? photoId,
+    Value<String?>? holdId,
     Value<Role>? role,
     Value<double>? cx,
     Value<double>? cy,
     Value<double>? r,
-    Value<String?>? outline,
     Value<int>? rowid,
   }) {
     return MarksCompanion(
       id: id ?? this.id,
       problemId: problemId ?? this.problemId,
       photoId: photoId ?? this.photoId,
+      holdId: holdId ?? this.holdId,
       role: role ?? this.role,
       cx: cx ?? this.cx,
       cy: cy ?? this.cy,
       r: r ?? this.r,
-      outline: outline ?? this.outline,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2354,6 +2858,9 @@ class MarksCompanion extends UpdateCompanion<Mark> {
     if (photoId.present) {
       map['photo_id'] = Variable<String>(photoId.value);
     }
+    if (holdId.present) {
+      map['hold_id'] = Variable<String>(holdId.value);
+    }
     if (role.present) {
       map['role'] = Variable<int>($MarksTable.$converterrole.toSql(role.value));
     }
@@ -2365,9 +2872,6 @@ class MarksCompanion extends UpdateCompanion<Mark> {
     }
     if (r.present) {
       map['r'] = Variable<double>(r.value);
-    }
-    if (outline.present) {
-      map['outline'] = Variable<String>(outline.value);
     }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
@@ -2381,11 +2885,11 @@ class MarksCompanion extends UpdateCompanion<Mark> {
           ..write('id: $id, ')
           ..write('problemId: $problemId, ')
           ..write('photoId: $photoId, ')
+          ..write('holdId: $holdId, ')
           ..write('role: $role, ')
           ..write('cx: $cx, ')
           ..write('cy: $cy, ')
           ..write('r: $r, ')
-          ..write('outline: $outline, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2399,6 +2903,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LayoutsTable layouts = $LayoutsTable(this);
   late final $WallPhotosTable wallPhotos = $WallPhotosTable(this);
   late final $WallPhotoBytesTable wallPhotoBytes = $WallPhotoBytesTable(this);
+  late final $HoldsTable holds = $HoldsTable(this);
   late final $ProblemsTable problems = $ProblemsTable(this);
   late final $MarksTable marks = $MarksTable(this);
   late final Index wallsName = Index(
@@ -2417,6 +2922,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'wall_photos_layout',
     'CREATE INDEX wall_photos_layout ON wall_photos (layout_id)',
   );
+  late final Index holdsPhoto = Index(
+    'holds_photo',
+    'CREATE INDEX holds_photo ON holds (photo_id)',
+  );
   late final Index problemsLayout = Index(
     'problems_layout',
     'CREATE INDEX problems_layout ON problems (layout_id)',
@@ -2433,6 +2942,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'marks_photo',
     'CREATE INDEX marks_photo ON marks (photo_id)',
   );
+  late final Index marksHold = Index(
+    'marks_hold',
+    'CREATE INDEX marks_hold ON marks (hold_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2442,16 +2955,19 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     layouts,
     wallPhotos,
     wallPhotoBytes,
+    holds,
     problems,
     marks,
     wallsName,
     layoutsWall,
     layoutsOneCurrent,
     wallPhotosLayout,
+    holdsPhoto,
     problemsLayout,
     problemsName,
     marksProblem,
     marksPhoto,
+    marksHold,
   ];
 }
 
@@ -3269,6 +3785,7 @@ typedef $$WallPhotosTableCreateCompanionBuilder =
       required int height,
       required String addedOn,
       Value<String?> label,
+      Value<String?> detectedOn,
       Value<int> rowid,
     });
 typedef $$WallPhotosTableUpdateCompanionBuilder =
@@ -3280,6 +3797,7 @@ typedef $$WallPhotosTableUpdateCompanionBuilder =
       Value<int> height,
       Value<String> addedOn,
       Value<String?> label,
+      Value<String?> detectedOn,
       Value<int> rowid,
     });
 
@@ -3322,7 +3840,26 @@ final class $$WallPhotosTableReferences
     );
   }
 
-  static MultiTypedResultKey<$MarksTable, List<Mark>> _marksRefsTable(
+  static MultiTypedResultKey<$HoldsTable, List<Hold>> _holdsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.holds,
+    aliasName: 'wall_photos__id__holds__photo_id',
+  );
+
+  $$HoldsTableProcessedTableManager get holdsRefs {
+    final manager = $$HoldsTableTableManager(
+      $_db,
+      $_db.holds,
+    ).filter((f) => f.photoId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_holdsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$MarksTable, List<MarkRow>> _marksRefsTable(
     _$AppDatabase db,
   ) => MultiTypedResultKey.fromTable(
     db.marks,
@@ -3381,6 +3918,11 @@ class $$WallPhotosTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get detectedOn => $composableBuilder(
+    column: $table.detectedOn,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$LayoutsTableFilterComposer get layoutId {
     final $$LayoutsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -3420,6 +3962,31 @@ class $$WallPhotosTableFilterComposer
           }) => $$WallPhotoBytesTableFilterComposer(
             $db: $db,
             $table: $db.wallPhotoBytes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> holdsRefs(
+    Expression<bool> Function($$HoldsTableFilterComposer f) f,
+  ) {
+    final $$HoldsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.holds,
+      getReferencedColumn: (t) => t.photoId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HoldsTableFilterComposer(
+            $db: $db,
+            $table: $db.holds,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3494,6 +4061,11 @@ class $$WallPhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get detectedOn => $composableBuilder(
+    column: $table.detectedOn,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$LayoutsTableOrderingComposer get layoutId {
     final $$LayoutsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -3545,6 +4117,11 @@ class $$WallPhotosTableAnnotationComposer
   GeneratedColumn<String> get label =>
       $composableBuilder(column: $table.label, builder: (column) => column);
 
+  GeneratedColumn<String> get detectedOn => $composableBuilder(
+    column: $table.detectedOn,
+    builder: (column) => column,
+  );
+
   $$LayoutsTableAnnotationComposer get layoutId {
     final $$LayoutsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -3584,6 +4161,31 @@ class $$WallPhotosTableAnnotationComposer
           }) => $$WallPhotoBytesTableAnnotationComposer(
             $db: $db,
             $table: $db.wallPhotoBytes,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> holdsRefs<T extends Object>(
+    Expression<T> Function($$HoldsTableAnnotationComposer a) f,
+  ) {
+    final $$HoldsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.holds,
+      getReferencedColumn: (t) => t.photoId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HoldsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.holds,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -3635,6 +4237,7 @@ class $$WallPhotosTableTableManager
           PrefetchHooks Function({
             bool layoutId,
             bool wallPhotoBytesRefs,
+            bool holdsRefs,
             bool marksRefs,
           })
         > {
@@ -3658,6 +4261,7 @@ class $$WallPhotosTableTableManager
                 Value<int> height = const Value.absent(),
                 Value<String> addedOn = const Value.absent(),
                 Value<String?> label = const Value.absent(),
+                Value<String?> detectedOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WallPhotosCompanion(
                 id: id,
@@ -3667,6 +4271,7 @@ class $$WallPhotosTableTableManager
                 height: height,
                 addedOn: addedOn,
                 label: label,
+                detectedOn: detectedOn,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -3678,6 +4283,7 @@ class $$WallPhotosTableTableManager
                 required int height,
                 required String addedOn,
                 Value<String?> label = const Value.absent(),
+                Value<String?> detectedOn = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WallPhotosCompanion.insert(
                 id: id,
@@ -3687,6 +4293,7 @@ class $$WallPhotosTableTableManager
                 height: height,
                 addedOn: addedOn,
                 label: label,
+                detectedOn: detectedOn,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -3701,12 +4308,14 @@ class $$WallPhotosTableTableManager
               ({
                 layoutId = false,
                 wallPhotoBytesRefs = false,
+                holdsRefs = false,
                 marksRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (wallPhotoBytesRefs) db.wallPhotoBytes,
+                    if (holdsRefs) db.holds,
                     if (marksRefs) db.marks,
                   ],
                   addJoins:
@@ -3765,11 +4374,32 @@ class $$WallPhotosTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (holdsRefs)
+                        await $_getPrefetchedData<
+                          WallPhoto,
+                          $WallPhotosTable,
+                          Hold
+                        >(
+                          currentTable: table,
+                          referencedTable: $$WallPhotosTableReferences
+                              ._holdsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$WallPhotosTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).holdsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.photoId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (marksRefs)
                         await $_getPrefetchedData<
                           WallPhoto,
                           $WallPhotosTable,
-                          Mark
+                          MarkRow
                         >(
                           currentTable: table,
                           referencedTable: $$WallPhotosTableReferences
@@ -3809,6 +4439,7 @@ typedef $$WallPhotosTableProcessedTableManager =
       PrefetchHooks Function({
         bool layoutId,
         bool wallPhotoBytesRefs,
+        bool holdsRefs,
         bool marksRefs,
       })
     >;
@@ -4099,6 +4730,440 @@ typedef $$WallPhotoBytesTableProcessedTableManager =
       WallPhotoImage,
       PrefetchHooks Function({bool photoId})
     >;
+typedef $$HoldsTableCreateCompanionBuilder =
+    HoldsCompanion Function({
+      Value<String> id,
+      required String photoId,
+      required String outline,
+      required double cx,
+      required double cy,
+      required double r,
+      Value<bool> detected,
+      Value<int> rowid,
+    });
+typedef $$HoldsTableUpdateCompanionBuilder =
+    HoldsCompanion Function({
+      Value<String> id,
+      Value<String> photoId,
+      Value<String> outline,
+      Value<double> cx,
+      Value<double> cy,
+      Value<double> r,
+      Value<bool> detected,
+      Value<int> rowid,
+    });
+
+final class $$HoldsTableReferences
+    extends BaseReferences<_$AppDatabase, $HoldsTable, Hold> {
+  $$HoldsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $WallPhotosTable _photoIdTable(_$AppDatabase db) =>
+      db.wallPhotos.createAlias('holds__photo_id__wall_photos__id');
+
+  $$WallPhotosTableProcessedTableManager get photoId {
+    final $_column = $_itemColumn<String>('photo_id')!;
+
+    final manager = $$WallPhotosTableTableManager(
+      $_db,
+      $_db.wallPhotos,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_photoIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static MultiTypedResultKey<$MarksTable, List<MarkRow>> _marksRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.marks,
+    aliasName: 'holds__id__marks__hold_id',
+  );
+
+  $$MarksTableProcessedTableManager get marksRefs {
+    final manager = $$MarksTableTableManager(
+      $_db,
+      $_db.marks,
+    ).filter((f) => f.holdId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_marksRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$HoldsTableFilterComposer extends Composer<_$AppDatabase, $HoldsTable> {
+  $$HoldsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outline => $composableBuilder(
+    column: $table.outline,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cx => $composableBuilder(
+    column: $table.cx,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get cy => $composableBuilder(
+    column: $table.cy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get r => $composableBuilder(
+    column: $table.r,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get detected => $composableBuilder(
+    column: $table.detected,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$WallPhotosTableFilterComposer get photoId {
+    final $$WallPhotosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.photoId,
+      referencedTable: $db.wallPhotos,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WallPhotosTableFilterComposer(
+            $db: $db,
+            $table: $db.wallPhotos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> marksRefs(
+    Expression<bool> Function($$MarksTableFilterComposer f) f,
+  ) {
+    final $$MarksTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.marks,
+      getReferencedColumn: (t) => t.holdId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MarksTableFilterComposer(
+            $db: $db,
+            $table: $db.marks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$HoldsTableOrderingComposer
+    extends Composer<_$AppDatabase, $HoldsTable> {
+  $$HoldsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outline => $composableBuilder(
+    column: $table.outline,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cx => $composableBuilder(
+    column: $table.cx,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get cy => $composableBuilder(
+    column: $table.cy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get r => $composableBuilder(
+    column: $table.r,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get detected => $composableBuilder(
+    column: $table.detected,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$WallPhotosTableOrderingComposer get photoId {
+    final $$WallPhotosTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.photoId,
+      referencedTable: $db.wallPhotos,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WallPhotosTableOrderingComposer(
+            $db: $db,
+            $table: $db.wallPhotos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$HoldsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $HoldsTable> {
+  $$HoldsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get outline =>
+      $composableBuilder(column: $table.outline, builder: (column) => column);
+
+  GeneratedColumn<double> get cx =>
+      $composableBuilder(column: $table.cx, builder: (column) => column);
+
+  GeneratedColumn<double> get cy =>
+      $composableBuilder(column: $table.cy, builder: (column) => column);
+
+  GeneratedColumn<double> get r =>
+      $composableBuilder(column: $table.r, builder: (column) => column);
+
+  GeneratedColumn<bool> get detected =>
+      $composableBuilder(column: $table.detected, builder: (column) => column);
+
+  $$WallPhotosTableAnnotationComposer get photoId {
+    final $$WallPhotosTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.photoId,
+      referencedTable: $db.wallPhotos,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$WallPhotosTableAnnotationComposer(
+            $db: $db,
+            $table: $db.wallPhotos,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> marksRefs<T extends Object>(
+    Expression<T> Function($$MarksTableAnnotationComposer a) f,
+  ) {
+    final $$MarksTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.marks,
+      getReferencedColumn: (t) => t.holdId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$MarksTableAnnotationComposer(
+            $db: $db,
+            $table: $db.marks,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$HoldsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $HoldsTable,
+          Hold,
+          $$HoldsTableFilterComposer,
+          $$HoldsTableOrderingComposer,
+          $$HoldsTableAnnotationComposer,
+          $$HoldsTableCreateCompanionBuilder,
+          $$HoldsTableUpdateCompanionBuilder,
+          (Hold, $$HoldsTableReferences),
+          Hold,
+          PrefetchHooks Function({bool photoId, bool marksRefs})
+        > {
+  $$HoldsTableTableManager(_$AppDatabase db, $HoldsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$HoldsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$HoldsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$HoldsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> photoId = const Value.absent(),
+                Value<String> outline = const Value.absent(),
+                Value<double> cx = const Value.absent(),
+                Value<double> cy = const Value.absent(),
+                Value<double> r = const Value.absent(),
+                Value<bool> detected = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HoldsCompanion(
+                id: id,
+                photoId: photoId,
+                outline: outline,
+                cx: cx,
+                cy: cy,
+                r: r,
+                detected: detected,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                required String photoId,
+                required String outline,
+                required double cx,
+                required double cy,
+                required double r,
+                Value<bool> detected = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => HoldsCompanion.insert(
+                id: id,
+                photoId: photoId,
+                outline: outline,
+                cx: cx,
+                cy: cy,
+                r: r,
+                detected: detected,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) =>
+                    (e.readTable(table), $$HoldsTableReferences(db, table, e)),
+              )
+              .toList(),
+          prefetchHooksCallback: ({photoId = false, marksRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [if (marksRefs) db.marks],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (photoId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.photoId,
+                                referencedTable: $$HoldsTableReferences
+                                    ._photoIdTable(db),
+                                referencedColumn: $$HoldsTableReferences
+                                    ._photoIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (marksRefs)
+                    await $_getPrefetchedData<Hold, $HoldsTable, MarkRow>(
+                      currentTable: table,
+                      referencedTable: $$HoldsTableReferences._marksRefsTable(
+                        db,
+                      ),
+                      managerFromTypedResult: (p0) =>
+                          $$HoldsTableReferences(db, table, p0).marksRefs,
+                      referencedItemsForCurrentItem: (item, referencedItems) =>
+                          referencedItems.where((e) => e.holdId == item.id),
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$HoldsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $HoldsTable,
+      Hold,
+      $$HoldsTableFilterComposer,
+      $$HoldsTableOrderingComposer,
+      $$HoldsTableAnnotationComposer,
+      $$HoldsTableCreateCompanionBuilder,
+      $$HoldsTableUpdateCompanionBuilder,
+      (Hold, $$HoldsTableReferences),
+      Hold,
+      PrefetchHooks Function({bool photoId, bool marksRefs})
+    >;
 typedef $$ProblemsTableCreateCompanionBuilder =
     ProblemsCompanion Function({
       Value<String> id,
@@ -4143,7 +5208,7 @@ final class $$ProblemsTableReferences
     );
   }
 
-  static MultiTypedResultKey<$MarksTable, List<Mark>> _marksRefsTable(
+  static MultiTypedResultKey<$MarksTable, List<MarkRow>> _marksRefsTable(
     _$AppDatabase db,
   ) => MultiTypedResultKey.fromTable(
     db.marks,
@@ -4505,7 +5570,7 @@ class $$ProblemsTableTableManager
               getPrefetchedDataCallback: (items) async {
                 return [
                   if (marksRefs)
-                    await $_getPrefetchedData<Problem, $ProblemsTable, Mark>(
+                    await $_getPrefetchedData<Problem, $ProblemsTable, MarkRow>(
                       currentTable: table,
                       referencedTable: $$ProblemsTableReferences
                           ._marksRefsTable(db),
@@ -4542,11 +5607,11 @@ typedef $$MarksTableCreateCompanionBuilder =
       Value<String> id,
       required String problemId,
       required String photoId,
+      Value<String?> holdId,
       required Role role,
       required double cx,
       required double cy,
       required double r,
-      Value<String?> outline,
       Value<int> rowid,
     });
 typedef $$MarksTableUpdateCompanionBuilder =
@@ -4554,16 +5619,16 @@ typedef $$MarksTableUpdateCompanionBuilder =
       Value<String> id,
       Value<String> problemId,
       Value<String> photoId,
+      Value<String?> holdId,
       Value<Role> role,
       Value<double> cx,
       Value<double> cy,
       Value<double> r,
-      Value<String?> outline,
       Value<int> rowid,
     });
 
 final class $$MarksTableReferences
-    extends BaseReferences<_$AppDatabase, $MarksTable, Mark> {
+    extends BaseReferences<_$AppDatabase, $MarksTable, MarkRow> {
   $$MarksTableReferences(super.$_db, super.$_table, super.$_typedResult);
 
   static $ProblemsTable _problemIdTable(_$AppDatabase db) =>
@@ -4594,6 +5659,23 @@ final class $$MarksTableReferences
       $_db.wallPhotos,
     ).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_photoIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $HoldsTable _holdIdTable(_$AppDatabase db) =>
+      db.holds.createAlias('marks__hold_id__holds__id');
+
+  $$HoldsTableProcessedTableManager? get holdId {
+    final $_column = $_itemColumn<String>('hold_id');
+    if ($_column == null) return null;
+    final manager = $$HoldsTableTableManager(
+      $_db,
+      $_db.holds,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_holdIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -4632,11 +5714,6 @@ class $$MarksTableFilterComposer extends Composer<_$AppDatabase, $MarksTable> {
 
   ColumnFilters<double> get r => $composableBuilder(
     column: $table.r,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<String> get outline => $composableBuilder(
-    column: $table.outline,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4685,6 +5762,29 @@ class $$MarksTableFilterComposer extends Composer<_$AppDatabase, $MarksTable> {
     );
     return composer;
   }
+
+  $$HoldsTableFilterComposer get holdId {
+    final $$HoldsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.holdId,
+      referencedTable: $db.holds,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HoldsTableFilterComposer(
+            $db: $db,
+            $table: $db.holds,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$MarksTableOrderingComposer
@@ -4718,11 +5818,6 @@ class $$MarksTableOrderingComposer
 
   ColumnOrderings<double> get r => $composableBuilder(
     column: $table.r,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<String> get outline => $composableBuilder(
-    column: $table.outline,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4771,6 +5866,29 @@ class $$MarksTableOrderingComposer
     );
     return composer;
   }
+
+  $$HoldsTableOrderingComposer get holdId {
+    final $$HoldsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.holdId,
+      referencedTable: $db.holds,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HoldsTableOrderingComposer(
+            $db: $db,
+            $table: $db.holds,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$MarksTableAnnotationComposer
@@ -4796,9 +5914,6 @@ class $$MarksTableAnnotationComposer
 
   GeneratedColumn<double> get r =>
       $composableBuilder(column: $table.r, builder: (column) => column);
-
-  GeneratedColumn<String> get outline =>
-      $composableBuilder(column: $table.outline, builder: (column) => column);
 
   $$ProblemsTableAnnotationComposer get problemId {
     final $$ProblemsTableAnnotationComposer composer = $composerBuilder(
@@ -4845,6 +5960,29 @@ class $$MarksTableAnnotationComposer
     );
     return composer;
   }
+
+  $$HoldsTableAnnotationComposer get holdId {
+    final $$HoldsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.holdId,
+      referencedTable: $db.holds,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$HoldsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.holds,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$MarksTableTableManager
@@ -4852,15 +5990,15 @@ class $$MarksTableTableManager
         RootTableManager<
           _$AppDatabase,
           $MarksTable,
-          Mark,
+          MarkRow,
           $$MarksTableFilterComposer,
           $$MarksTableOrderingComposer,
           $$MarksTableAnnotationComposer,
           $$MarksTableCreateCompanionBuilder,
           $$MarksTableUpdateCompanionBuilder,
-          (Mark, $$MarksTableReferences),
-          Mark,
-          PrefetchHooks Function({bool problemId, bool photoId})
+          (MarkRow, $$MarksTableReferences),
+          MarkRow,
+          PrefetchHooks Function({bool problemId, bool photoId, bool holdId})
         > {
   $$MarksTableTableManager(_$AppDatabase db, $MarksTable table)
     : super(
@@ -4878,21 +6016,21 @@ class $$MarksTableTableManager
                 Value<String> id = const Value.absent(),
                 Value<String> problemId = const Value.absent(),
                 Value<String> photoId = const Value.absent(),
+                Value<String?> holdId = const Value.absent(),
                 Value<Role> role = const Value.absent(),
                 Value<double> cx = const Value.absent(),
                 Value<double> cy = const Value.absent(),
                 Value<double> r = const Value.absent(),
-                Value<String?> outline = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MarksCompanion(
                 id: id,
                 problemId: problemId,
                 photoId: photoId,
+                holdId: holdId,
                 role: role,
                 cx: cx,
                 cy: cy,
                 r: r,
-                outline: outline,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4900,21 +6038,21 @@ class $$MarksTableTableManager
                 Value<String> id = const Value.absent(),
                 required String problemId,
                 required String photoId,
+                Value<String?> holdId = const Value.absent(),
                 required Role role,
                 required double cx,
                 required double cy,
                 required double r,
-                Value<String?> outline = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MarksCompanion.insert(
                 id: id,
                 problemId: problemId,
                 photoId: photoId,
+                holdId: holdId,
                 role: role,
                 cx: cx,
                 cy: cy,
                 r: r,
-                outline: outline,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -4923,60 +6061,74 @@ class $$MarksTableTableManager
                     (e.readTable(table), $$MarksTableReferences(db, table, e)),
               )
               .toList(),
-          prefetchHooksCallback: ({problemId = false, photoId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (problemId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.problemId,
-                                referencedTable: $$MarksTableReferences
-                                    ._problemIdTable(db),
-                                referencedColumn: $$MarksTableReferences
-                                    ._problemIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-                    if (photoId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.photoId,
-                                referencedTable: $$MarksTableReferences
-                                    ._photoIdTable(db),
-                                referencedColumn: $$MarksTableReferences
-                                    ._photoIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
+          prefetchHooksCallback:
+              ({problemId = false, photoId = false, holdId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (problemId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.problemId,
+                                    referencedTable: $$MarksTableReferences
+                                        ._problemIdTable(db),
+                                    referencedColumn: $$MarksTableReferences
+                                        ._problemIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+                        if (photoId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.photoId,
+                                    referencedTable: $$MarksTableReferences
+                                        ._photoIdTable(db),
+                                    referencedColumn: $$MarksTableReferences
+                                        ._photoIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
+                        if (holdId) {
+                          state =
+                              state.withJoin(
+                                    currentTable: table,
+                                    currentColumn: table.holdId,
+                                    referencedTable: $$MarksTableReferences
+                                        ._holdIdTable(db),
+                                    referencedColumn: $$MarksTableReferences
+                                        ._holdIdTable(db)
+                                        .id,
+                                  )
+                                  as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -4985,15 +6137,15 @@ typedef $$MarksTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
       $MarksTable,
-      Mark,
+      MarkRow,
       $$MarksTableFilterComposer,
       $$MarksTableOrderingComposer,
       $$MarksTableAnnotationComposer,
       $$MarksTableCreateCompanionBuilder,
       $$MarksTableUpdateCompanionBuilder,
-      (Mark, $$MarksTableReferences),
-      Mark,
-      PrefetchHooks Function({bool problemId, bool photoId})
+      (MarkRow, $$MarksTableReferences),
+      MarkRow,
+      PrefetchHooks Function({bool problemId, bool photoId, bool holdId})
     >;
 
 class $AppDatabaseManager {
@@ -5007,6 +6159,8 @@ class $AppDatabaseManager {
       $$WallPhotosTableTableManager(_db, _db.wallPhotos);
   $$WallPhotoBytesTableTableManager get wallPhotoBytes =>
       $$WallPhotoBytesTableTableManager(_db, _db.wallPhotoBytes);
+  $$HoldsTableTableManager get holds =>
+      $$HoldsTableTableManager(_db, _db.holds);
   $$ProblemsTableTableManager get problems =>
       $$ProblemsTableTableManager(_db, _db.problems);
   $$MarksTableTableManager get marks =>

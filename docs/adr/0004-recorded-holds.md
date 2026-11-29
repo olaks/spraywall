@@ -1,0 +1,9 @@
+# Holds are recorded per wall photo, and marks point to them
+
+Holds were not recorded (ADR 0002): an outline lived on each mark, copied from an earlier mark when a tap landed inside one. With the hold model (ADR 0003) able to outline a whole photo, a hold is now a record of its own: its outline on one wall photo, which marks point to. So a wall's holds can be outlined once, ahead of setting, and shown on the photo; a hold fixed up once is fixed for every problem on it; and the problems on a hold can be listed.
+
+A hold belongs to one wall photo, not to a layout: the same physical hold on two photos is two holds, as matching holds across photos is out of reach, and the photo is where an outline is drawn. A circle mark (a tap that found no hold) stays a circle on the mark, with no hold. The outline is kept on the hold only, so a problem's marks and every view of them read it from there; editing a hold's outline from one problem changes it for every problem marking it, and is saved with that problem so discarding its changes undoes it. A hold that a mark uses can't be deleted (the problems using it are named), like a photo with marks on it.
+
+Background detection finds fewer holds well than a tap at the hold does (on 78 reference holds, 48 against 55 at IoU 0.7, asking again from each detected outline's middle made no difference), and it also outlines pieces of holds and patches of wall. So a hold it finds is a detected hold: shown faintly, and a tap on it outlines the hold afresh at the tap and replaces it. Once a problem marks a hold it is taken as it is.
+
+Schema v3 adds the holds table and a mark's hold; v2 is released, so the migration turns each outline mark into a hold, one hold for identical outlines on the same photo (reuse made exact copies), and a backup in format 1 or 2 is imported the same way. Format 3 carries holds.

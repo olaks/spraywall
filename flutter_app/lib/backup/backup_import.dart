@@ -57,6 +57,7 @@ BackupRows parseBackup(Uint8List bytes) {
   final walls    = <Wall>[];
   final layouts  = <Layout>[];
   final photos   = <WallPhoto>[];
+  final holds    = <Hold>[];
   final problems = <Problem>[];
   final marks    = <Mark>[];
   final photoData = <String, Uint8List>{};
@@ -91,7 +92,8 @@ BackupRows parseBackup(Uint8List bytes) {
         throw _damaged('a wall has two current layouts');
       }
 
-      final here = <String>{};
+      final here      = <String>{};
+      final holdPhoto = <String, String>{};   // hold id → its photo
       for (final p in l.list('photos')) {
         final photoId = id(p);
         final jpeg    = zip.findFile(backupPhotoName(photoId));
@@ -108,7 +110,23 @@ BackupRows parseBackup(Uint8List bytes) {
           height:    p.integer('height'),
           addedOn:   p.text('addedOn'),
           label:     p.textOrNull('label'),
+          detectedOn: p.textOrNull('detectedOn'),
         ));
+        // Format 3: the photo's holds.
+        for (final h in version >= 3 ? p.listOrEmpty('holds') : const <_Reader>[]) {
+          final holdId = id(h);
+          holdPhoto[holdId] = photoId;
+          holds.add(Hold(
+            id:       holdId,
+            photoId:  photoId,
+            outline:  h.outline('outline') ??
+                (throw _damaged('a hold has no outline')),
+            cx:       h.number('cx'),
+            cy:       h.number('cy'),
+            r:        h.number('r'),
+            detected: h.flag('detected'),
+          ));
+        }
       }
 
       for (final p in l.list('problems')) {
@@ -129,23 +147,30 @@ BackupRows parseBackup(Uint8List bytes) {
             throw _damaged('a mark is on a photo that is not in its '
                 "problem's layout ($photoId)");
           }
+          final holdId = version >= 3 ? m.textOrNull('holdId') : null;
+          if (holdId != null && holdPhoto[holdId] != photoId) {
+            throw _damaged('a mark is on a hold that is not on its photo');
+          }
           marks.add(Mark(
             id:        markId,
             problemId: problemId,
             photoId:   photoId,
+            holdId:    holdId,
             role:      m.byName('role', Role.values),
             cx:        m.number('cx'),
             cy:        m.number('cy'),
             r:         m.number('r'),
-            outline:   m.outline('outline'),
+            // Formats 1–2: an outline of the mark's own, made a hold on
+            // import.
+            outline:   version < 3 ? m.outline('outline') : null,
           ));
         }
       }
     }
   }
   return BackupRows(
-    walls: walls, layouts: layouts, photos: photos, problems: problems,
-    marks: marks, photoData: photoData,
+    walls: walls, layouts: layouts, photos: photos, holds: holds,
+    problems: problems, marks: marks, photoData: photoData,
   );
 }
 
@@ -172,6 +197,7 @@ class _Reader {
   }
 
   String  text(String key)       => _get<String>(key);
+  bool    flag(String key)       => _get<bool?>(key) ?? false;
   String? textOrNull(String key) => _get<String?>(key);
   int     integer(String key)    => _get<int>(key);
   double  number(String key)     => _get<num>(key).toDouble();
@@ -204,6 +230,10 @@ class _Reader {
         for (final (i, v) in _get<List<Object?>>(key).indexed)
           _Reader(v, '$key[$i]'),
       ];
+
+  /// [list], or none where the key is absent (an older format).
+  List<_Reader> listOrEmpty(String key) =>
+      _m.containsKey(key) ? list(key) : const [];
 }
 
 /// The summary dialog's lines, in plain words.

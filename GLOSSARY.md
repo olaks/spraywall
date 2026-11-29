@@ -20,13 +20,21 @@ _Avoid_: Image, picture, background
 A named boulder climb on a layout, defined by the holds it highlights. No two problems on the same layout share a name.
 _Avoid_: Route, climb, boulder
 
+**Hold**:
+A climbing hold as outlined on one wall photo. The same physical hold seen on two photos is two holds; a reset archives a layout's holds with its photos.
+_Avoid_: Hold outline, shape, blob, segment
+
+**Detected hold**:
+A hold the app found on a wall photo by itself and no problem uses yet. A tap on it outlines the hold afresh rather than taking the detected outline as it is.
+_Avoid_: Suggestion, candidate, auto hold
+
 **Mark**:
-A highlight drawn on a wall photo to show that a hold belongs to one problem: the hold's **outline**, traced from the photo where a tap lands on a hold, or a circle where tracing can't find one. Marks belong to their problem; holds are not recorded on their own, and an outline is the mark's shape, not a recorded hold.
-_Avoid_: Highlight, hold (when you mean the drawn mark), annotation, ring (for every mark: an outline mark isn't round)
+A highlight on a wall photo showing that a hold belongs to one problem, in the colour of its role: the hold's outline, or a circle where no hold was found. Marks belong to their problem; a mark on a hold shares that hold's outline with every other problem marking it.
+_Avoid_: Highlight, annotation, ring (for every mark: an outline mark isn't round)
 
 **Overlapping marks**:
-Marks from different problems on the same wall photo whose shapes (outlines or circles) cross or touch, one inside the other included. They usually mean the problems share a hold.
-_Avoid_: Shared hold (holds are not recorded), same hold, collision
+Marks from different problems on the same wall photo whose shapes cross or touch, one inside the other included, where they aren't on the same hold. They often mean the problems share a hold that was marked twice.
+_Avoid_: Collision
 
 **Role**:
 What a marked hold is for in its problem: start, hand, foot or finish.

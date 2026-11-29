@@ -62,7 +62,7 @@ Future<String> seedProblem(
     marks: [
       for (final (i, (photoId, role)) in pairs.indexed)
         (id: newId(), photoId: photoId, role: role,
-         cx: (i + 1) / (pairs.length + 1), cy: 0.5, r: 0.02, outline: null),
+         cx: (i + 1) / (pairs.length + 1), cy: 0.5, r: 0.02, outline: null, holdId: null),
     ],
   );
 }

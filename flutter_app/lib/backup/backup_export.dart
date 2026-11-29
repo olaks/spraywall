@@ -7,7 +7,7 @@ import '../marks/outline.dart';
 import '../utils/format_utils.dart';
 
 /// The backup format this app writes. Import refuses a newer one.
-const backupVersion = 2;
+const backupVersion = 3;
 
 /// The zip's entries: the rows, and each photo by its id.
 const backupJsonName = 'backup.json';
@@ -35,8 +35,10 @@ Future<Uint8List> exportBackup(
 
 /// The rows as `backup.json`: `version` and `exportedAt` on top, children
 /// nested under their parents (wall → layouts → photos and problems,
-/// problem → marks), every row with its id, enums by name, and fields that
-/// are null left out. Marks keep their drawing order.
+/// photo → holds, problem → marks), every row with its id, enums by name,
+/// and fields that are null left out. Marks keep their drawing order; since
+/// format 3 a mark on a hold names it (`holdId`) instead of carrying its
+/// outline.
 Map<String, Object?> backupJson(BackupRows rows, DateTime exportedAt) {
   Map<String, Object?> some(Map<String, Object?> m) =>
       {for (final e in m.entries) if (e.value != null) e.key: e.value};
@@ -45,6 +47,7 @@ Map<String, Object?> backupJson(BackupRows rows, DateTime exportedAt) {
   final photosOf   = _groupBy(rows.photos,   (p) => p.layoutId);
   final problemsOf = _groupBy(rows.problems, (p) => p.layoutId);
   final marksOf    = _groupBy(rows.marks,    (m) => m.problemId);
+  final holdsOf    = _groupBy(rows.holds,    (h) => h.photoId);
 
   return {
     'version':    backupVersion,
@@ -73,6 +76,21 @@ Map<String, Object?> backupJson(BackupRows rows, DateTime exportedAt) {
                       'height':    p.height,
                       'addedOn':   p.addedOn,
                       'label':     p.label,
+                      'detectedOn': p.detectedOn,
+                      'holds': [
+                        for (final h in holdsOf[p.id] ?? const <Hold>[])
+                          {
+                            'id':       h.id,
+                            'outline':  [
+                              for (final q in decodeOutline(h.outline)!)
+                                ...[q.dx, q.dy],
+                            ],
+                            'cx':       h.cx,
+                            'cy':       h.cy,
+                            'r':        h.r,
+                            'detected': h.detected,
+                          },
+                      ],
                     }),
                 ],
                 'problems': [
@@ -93,12 +111,9 @@ Map<String, Object?> backupJson(BackupRows rows, DateTime exportedAt) {
                             'cx':      m.cx,
                             'cy':      m.cy,
                             'r':       m.r,
-                            // v2: a hold's outline, x y x y …, or absent
-                            // for a circle.
-                            if (decodeOutline(m.outline) case final o?)
-                              'outline': [
-                                for (final p in o) ...[p.dx, p.dy],
-                              ],
+                            // v3: the hold it is on, or absent for a
+                            // circle.
+                            'holdId':  ?m.holdId,
                           },
                       ],
                     }),

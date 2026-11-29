@@ -40,15 +40,51 @@ void main() {
     await db.close();
   });
 
-  test('the dumped v2 schema matches a fresh install', () async {
+  test('v2 migrates to the dumped v3 schema, which matches a fresh install',
+      () async {
     final verifier = SchemaVerifier(GeneratedHelper());
     final schema   = await verifier.schemaAt(2);
     final db       = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     await db.close();
   });
 
-  test('v1 to v2 keeps every mark, as a circle', () async {
+  test('v2 to v3: each outline on a photo becomes a hold, one for the same '
+      'outline, and its marks point to it; circles stay circles', () async {
+    final verifier = SchemaVerifier(GeneratedHelper());
+    final schema   = await verifier.schemaAt(2);
+    const a = '0.1000 0.2000 0.3000 0.2000 0.2000 0.4000';
+    const b = '0.5000 0.5000 0.6000 0.5000 0.5500 0.6000';
+    schema.rawDatabase.execute('''
+      INSERT INTO walls VALUES ('w', 'Home', 0, '2026-01-01', 0);
+      INSERT INTO layouts VALUES ('l', 'w', NULL, '2026-01-01', NULL);
+      INSERT INTO wall_photos VALUES ('p', 'l', 0, 2560, 1920, '2026-01-01', NULL);
+      INSERT INTO wall_photo_bytes VALUES ('p', x'00', x'00');
+      INSERT INTO problems VALUES ('q1', 'l', 'Arête', '6B', '', '2026-01-02', NULL);
+      INSERT INTO problems VALUES ('q2', 'l', 'Crimps', NULL, '', '2026-01-03', NULL);
+      INSERT INTO marks VALUES ('m1', 'q1', 'p', 0, 0.2, 0.27, 0.11, '$a');
+      INSERT INTO marks VALUES ('m2', 'q2', 'p', 1, 0.2, 0.27, 0.11, '$a');
+      INSERT INTO marks VALUES ('m3', 'q2', 'p', 3, 0.55, 0.53, 0.06, '$b');
+      INSERT INTO marks VALUES ('m4', 'q1', 'p', 2, 0.9, 0.9, 0.02, NULL);
+    ''');
+    final db = AppDatabase.forTesting(schema.newConnection());
+    await verifier.migrateAndValidate(db, 3);
+    final holds = {for (final h in await db.select(db.holds).get()) h.outline: h};
+    expect(holds.keys, unorderedEquals([a, b]));
+    expect(holds.values.map((h) => (h.photoId, h.detected)),
+        everyElement(('p', false)));
+    final q1 = await db.marksOf('q1'), q2 = await db.marksOf('q2');
+    expect([for (final m in [...q1, ...q2]) (m.id, m.holdId, m.outline)], [
+      ('m1', holds[a]!.id, a),
+      ('m4', null,         null),
+      ('m2', holds[a]!.id, a),
+      ('m3', holds[b]!.id, b),
+    ]);
+    expect((q1.last.cx, q1.last.r), (0.9, 0.02));
+    await db.close();
+  });
+
+  test('v1 to v3 keeps every mark, as a circle', () async {
     final verifier = SchemaVerifier(GeneratedHelper());
     final schema   = await verifier.schemaAt(1);
     schema.rawDatabase.execute('''
@@ -61,7 +97,7 @@ void main() {
       INSERT INTO marks VALUES ('m2', 'q', 'p', 3, 0.75, 0.1, 0.03);
     ''');
     final db = AppDatabase.forTesting(schema.newConnection());
-    await verifier.migrateAndValidate(db, 2);
+    await verifier.migrateAndValidate(db, 3);
     final marks = await db.marksOf('q');
     expect([for (final m in marks) (m.id, m.role, m.cx, m.cy, m.r, m.outline)], [
       ('m1', Role.start,  0.25, 0.5, 0.02, null),

@@ -6,11 +6,14 @@ import 'mark_geometry.dart';
 import 'outline.dart';
 
 /// A mark in the editor's working copy. Normalised like a stored [Mark]:
-/// on an outline mark, [cx], [cy] and [r] are the circle around [outline].
+/// on an outline mark, [cx], [cy] and [r] are the circle around [outline],
+/// which is its hold's ([holdId]; null for a hold first outlined here, made
+/// on save). Editing the outline edits the hold, for every problem on it.
 @immutable
 class EditMark {
   final String   id;
   final String   photoId;
+  final String?  holdId;
   final Role     role;
   final double   cx;
   final double   cy;
@@ -20,6 +23,7 @@ class EditMark {
   const EditMark({
     required this.id,
     required this.photoId,
+    this.holdId,
     required this.role,
     required this.cx,
     required this.cy,
@@ -28,18 +32,19 @@ class EditMark {
   });
 
   EditMark.fromMark(Mark m)
-      : id = m.id, photoId = m.photoId, role = m.role,
+      : id = m.id, photoId = m.photoId, holdId = m.holdId, role = m.role,
         cx = m.cx, cy = m.cy, r = m.r, outline = decodeOutline(m.outline);
 
   MarkInput get input => (
         id: id, photoId: photoId, role: role, cx: cx, cy: cy, r: r,
         outline: outline == null ? null : encodeOutline(outline!),
+        holdId: outline == null ? null : holdId,
       );
 
   EditMark copyWith({Role? role, double? cx, double? cy, double? r,
           Outline? outline}) =>
       EditMark(
-        id: id, photoId: photoId,
+        id: id, photoId: photoId, holdId: holdId,
         role:    role    ?? this.role,
         cx:      cx      ?? this.cx,
         cy:      cy      ?? this.cy,
@@ -96,13 +101,15 @@ class MarkEditorController extends ChangeNotifier {
 
   /// Places a mark with the brush role at [cx], [cy] on [photoId] and selects
   /// it. Always places: a tap on empty photo never just deselects. With an
-  /// [outline] (traced from the hold, on a photo of [photo] pixels) the mark
-  /// is that outline, centred on its own circle; without, a circle at the tap.
+  /// [outline] (the hold's, on a photo of [photo] pixels) the mark is that
+  /// outline, centred on its own circle, on the hold [holdId] (a new one
+  /// when null); without, a circle at the tap.
   EditMark place(String photoId, double cx, double cy,
-      {Outline? outline, Size? photo}) {
+      {Outline? outline, Size? photo, String? holdId}) {
     final around = outline == null ? null : enclosingCircle(outline, photo!);
     final mark = EditMark(
-      id: newId(), photoId: photoId, role: _brush,
+      id: newId(), photoId: photoId, holdId: outline == null ? null : holdId,
+      role: _brush,
       cx: around?.cx ?? cx.clamp(0.0, 1.0),
       cy: around?.cy ?? cy.clamp(0.0, 1.0),
       r:  around?.r  ?? nextRadius(photoId),

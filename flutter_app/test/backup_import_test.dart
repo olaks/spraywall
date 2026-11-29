@@ -79,9 +79,13 @@ void main() {
     arete  = await seedProblem(source, first, name: 'Arête', grade: '6B',
         marks: [(kicker, Role.finish), (photo, Role.start), (photo, Role.hand)]);
     await seedProblem(source, first, name: 'Crimps', marks: [(photo, Role.foot)]);
-    // One mark is a hold's outline (backup version 2).
-    await source.customStatement('UPDATE marks SET outline = ? WHERE id = '
-        '(SELECT id FROM marks ORDER BY rowid LIMIT 1)', [outline]);
+    // One mark is on a hold, with its outline.
+    await source.customStatement('INSERT INTO holds (id, photo_id, outline, '
+        'cx, cy, r, detected) SELECT ?, photo_id, ?, cx, cy, r, 0 FROM marks '
+        'ORDER BY rowid LIMIT 1', [newId(), outline]);
+    await source.customStatement('UPDATE marks SET hold_id = '
+        '(SELECT id FROM holds) WHERE id = '
+        '(SELECT id FROM marks ORDER BY rowid LIMIT 1)');
     await source.retireProblem(arete, today: DateTime(2026, 10, 1));
     await source.resetLayout(home, name: 'Winter', startedOn: DateTime(2026, 11, 1));
     final winter = await currentLayoutId(source, home);
@@ -141,21 +145,80 @@ void main() {
       await import(target, v1);
       final marks = await target.select(target.marks).get();
       expect(marks, hasLength((await source.select(source.marks).get()).length));
-      expect(marks.map((m) => m.outline), everyElement(isNull));
+      expect(marks.map((m) => m.holdId), everyElement(isNull));
     });
   });
 
-  test('an outline is written as numbers, and a circle has none', () async {
+  test("a hold is written under its photo, its outline as numbers, and its "
+      "mark names it; a circle has no hold", () async {
     final json = jsonDecode(utf8.decode(ZipDecoder().decodeBytes(backup)
         .findFile(backupJsonName)!.content)) as Map<String, dynamic>;
+    final holds = [
+      for (final w in json['walls'])
+        for (final l in w['layouts'])
+          for (final p in l['photos'])
+            for (final h in p['holds']) h as Map<String, dynamic>,
+    ];
     final marks = [
       for (final w in json['walls'])
         for (final l in w['layouts'])
           for (final p in l['problems'])
             for (final m in p['marks']) m as Map<String, dynamic>,
     ];
-    expect(marks.where((m) => m.containsKey('outline')).single['outline'],
-        [0.1, 0.2, 0.3, 0.2, 0.2, 0.4]);
+    expect(holds.single['outline'], [0.1, 0.2, 0.3, 0.2, 0.2, 0.4]);
+    expect(marks.where((m) => m.containsKey('holdId')).single['holdId'],
+        holds.single['id']);
+    expect(marks.where((m) => m.containsKey('outline')), isEmpty);
+  });
+
+  group('version 2, outlines on the marks', () {
+    /// The backup as format 2 wrote it: each mark on a hold carries the
+    /// hold's outline, and there are no holds.
+    Uint8List asV2(Uint8List zip) => rezip(zip, edit: (j) {
+      j['version'] = 2;
+      final outlines = <String, Object?>{};
+      for (final w in j['walls']) {
+        for (final l in w['layouts']) {
+          for (final p in l['photos']) {
+            for (final h in (p as Map).remove('holds') as List) {
+              outlines[h['id'] as String] = h['outline'];
+            }
+          }
+          for (final p in l['problems']) {
+            for (final m in p['marks']) {
+              final id = (m as Map).remove('holdId');
+              if (id != null) m['outline'] = outlines[id];
+            }
+          }
+        }
+      }
+    });
+
+    test('an outline becomes a hold, one for the same outline on a photo, '
+        'and importing again adds none', () async {
+      // Two problems marking the same hold, as reuse made them.
+      final shared = await source.customSelect(
+          'SELECT hold_id, photo_id FROM marks WHERE hold_id IS NOT NULL')
+          .getSingle();
+      final other = await source.customSelect(
+          "SELECT m.id FROM marks m JOIN problems p ON p.id = m.problem_id "
+          "WHERE p.name = 'Crimps'").getSingle();
+      await source.customStatement('UPDATE marks SET hold_id = ?, photo_id = ? '
+          'WHERE id = ?', [shared.read<String>('hold_id'),
+          shared.read<String>('photo_id'), other.read<String>('id')]);
+      final v2 = asV2(await exportBackup(source, now: now));
+      final target = openTestDb();
+      addTearDown(target.close);
+      await import(target, v2);
+      final holds = await target.select(target.holds).get();
+      expect(holds, hasLength(1));
+      expect(holds.single.outline, outline);
+      final onIt = (await target.select(target.marks).get())
+          .where((m) => m.holdId == holds.single.id);
+      expect(onIt, hasLength(2));
+      await import(target, v2);
+      expect(await target.select(target.holds).get(), hasLength(1));
+    });
   });
 
   test('200 marks cost no more statements than 5', () async {
@@ -206,8 +269,8 @@ void main() {
     });
 
     test('a newer version is refused clearly; an unknown one is damage', () {
-      refused(rezip(backup, edit: (j) => j['version'] = 3),
-          'made by a newer version of Spraywall (format 3)');
+      refused(rezip(backup, edit: (j) => j['version'] = backupVersion + 1),
+          'made by a newer version of Spraywall (format ${backupVersion + 1})');
       refused(rezip(backup, edit: (j) => j['version'] = 0), 'damaged');
       refused(rezip(backup, edit: (j) => j.remove('version')),
           'backup has no version');
@@ -241,8 +304,15 @@ void main() {
           j['walls'][0]['layouts'][0].remove('endedOn')), 'two current layouts');
       for (final bad in <Object>[[0.1, 0.2, 0.3, 0.4], [0.1, 0.2, 0.3, 0.4, 0.5],
                                  [0.1, 0.2, 0.3, 0.4, 0.5, 1.5], 'x']) {
-        refused(rezip(backup, edit: (j) =>
-                firstProblem(j)['marks'][0]['outline'] = bad),
+        refused(rezip(backup, edit: (j) {
+              for (final l in j['walls'][0]['layouts']) {
+                for (final p in l['photos']) {
+                  for (final h in p['holds']) {
+                    h['outline'] = bad;
+                  }
+                }
+              }
+            }),
             bad is String ? 'outline of the wrong kind' : 'not a list of points');
       }
     });

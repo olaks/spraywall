@@ -34,14 +34,16 @@ class DeletedWall {
   final List<Layout>         layouts;
   final List<WallPhoto>      photos;
   final List<WallPhotoImage> images;
+  final List<Hold>           holds;
   final List<Problem>        problems;
-  final List<Mark>           marks;
+  final List<MarkRow>        marks;
 
   const DeletedWall({
     required this.wall,
     required this.layouts,
     required this.photos,
     required this.images,
+    required this.holds,
     required this.problems,
     required this.marks,
   });
@@ -53,13 +55,15 @@ class DeletedLayout {
   final Layout               layout;
   final List<WallPhoto>      photos;
   final List<WallPhotoImage> images;
+  final List<Hold>           holds;
   final List<Problem>        problems;
-  final List<Mark>           marks;
+  final List<MarkRow>        marks;
 
   const DeletedLayout({
     required this.layout,
     required this.photos,
     required this.images,
+    required this.holds,
     required this.problems,
     required this.marks,
   });
@@ -72,6 +76,7 @@ class BackupRows {
   final List<Wall>             walls;
   final List<Layout>           layouts;
   final List<WallPhoto>        photos;
+  final List<Hold>             holds;
   final List<Problem>          problems;
   final List<Mark>             marks;
   final Map<String, Uint8List> photoData;
@@ -80,6 +85,7 @@ class BackupRows {
     required this.walls,
     required this.layouts,
     required this.photos,
+    this.holds = const [],
     required this.problems,
     required this.marks,
     required this.photoData,
@@ -149,15 +155,56 @@ class ProblemNameTaken implements Exception {
   String toString() => 'This layout already has a problem called "$name"';
 }
 
-/// A mark to write, normalised like a stored [Mark] (see tables.dart).
+/// A problem's mark as read: a [MarkRow] with its hold's outline and
+/// circle in place of its own, where it is on a hold (tables.dart).
+class Mark {
+  final String  id;
+  final String  problemId;
+  final String  photoId;
+  final String? holdId;
+  final Role    role;
+  final double  cx;
+  final double  cy;
+  final double  r;
+  final String? outline;
+
+  const Mark({
+    required this.id,
+    required this.problemId,
+    required this.photoId,
+    this.holdId,
+    required this.role,
+    required this.cx,
+    required this.cy,
+    required this.r,
+    this.outline,
+  });
+
+  @override
+  bool operator ==(Object other) =>
+      other is Mark && other.id == id && other.problemId == problemId &&
+      other.photoId == photoId && other.holdId == holdId &&
+      other.role == role && other.cx == cx && other.cy == cy &&
+      other.r == r && other.outline == outline;
+
+  @override
+  int get hashCode =>
+      Object.hash(id, problemId, photoId, holdId, role, cx, cy, r, outline);
+}
+
+/// A mark to write, normalised like a [Mark]. With an outline it is on the
+/// hold [holdId], which is written with it: made if it is new, its outline
+/// replaced (for every problem marking it) if it has changed. Without one
+/// it is a circle and [holdId] is null.
 typedef MarkInput = ({
-  String id,
-  String photoId,
-  Role   role,
-  double cx,
-  double cy,
-  double r,
+  String  id,
+  String  photoId,
+  Role    role,
+  double  cx,
+  double  cy,
+  double  r,
   String? outline,
+  String? holdId,
 });
 
 /// What a problem is besides its marks: the details sheet's fields.
@@ -168,11 +215,25 @@ typedef ProblemDetails = ({
   DateTime setOn,
 });
 
-/// What [AppDatabase.deleteProblem] removed, for [AppDatabase.restoreProblem].
+/// What [AppDatabase.deleteProblem] removed, for [AppDatabase.restoreProblem]:
+/// the holds its marks are on stay, but are kept here too in case one is
+/// deleted before the undo.
 class DeletedProblem {
-  final Problem    problem;
-  final List<Mark> marks; // in drawing order
-  const DeletedProblem({required this.problem, required this.marks});
+  final Problem       problem;
+  final List<MarkRow> marks; // in drawing order
+  final List<Hold>    holds;
+  const DeletedProblem(
+      {required this.problem, required this.marks, this.holds = const []});
+}
+
+/// Thrown when a hold would be deleted while marks are on it.
+class HoldInUse implements Exception {
+  /// The problems marking the hold, by name, retired ones included.
+  final List<String> problems;
+  const HoldInUse(this.problems);
+
+  @override
+  String toString() => 'This hold is marked in ${problems.join(', ')}';
 }
 
 /// Thrown when a photo would be deleted while marks sit on it.
@@ -189,7 +250,9 @@ class PhotoInUse implements Exception {
 class DeletedPhoto {
   final WallPhoto      photo;
   final WallPhotoImage image;
-  const DeletedPhoto({required this.photo, required this.image});
+  final List<Hold>     holds;
+  const DeletedPhoto(
+      {required this.photo, required this.image, this.holds = const []});
 }
 
 /// [name] if no name in [taken] matches it ignoring case, otherwise the first
@@ -203,7 +266,7 @@ String freeName(String name, Iterable<String> taken) {
   }
 }
 
-@DriftDatabase(tables: [Walls, Layouts, WallPhotos, WallPhotoBytes, Problems, Marks])
+@DriftDatabase(tables: [Walls, Layouts, WallPhotos, WallPhotoBytes, Holds, Problems, Marks])
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(
     name: 'spraywall',
@@ -219,14 +282,16 @@ class AppDatabase extends _$AppDatabase {
   /// A schema version is frozen once a release carries it: change the tables
   /// only by bumping this, dumping the schema and adding a migration step.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
       // v2: a mark can be a hold's outline. Existing marks stay circles.
-      if (from < 2) await m.addColumn(marks, marks.outline);
+      // (The column has gone from the table since v3, so it's added by SQL.)
+      if (from < 2) await customStatement('ALTER TABLE marks ADD COLUMN outline TEXT');
+      if (from < 3) await _toV3(m);
     },
     beforeOpen: (details) async {
       // sqlite3 ignores foreign keys unless asked. Without this, a delete that
@@ -236,6 +301,36 @@ class AppDatabase extends _$AppDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  /// v3: holds are recorded (docs/adr/0004-recorded-holds.md). Each outline
+  /// on a photo becomes a hold, one for identical outlines (reusing a hold's
+  /// outline copied it exactly), and its marks point to it; the marks lose
+  /// their own outline column.
+  Future<void> _toV3(Migrator m) async {
+    await m.createTable(holds);
+    await m.createIndex(holdsPhoto);
+    await m.addColumn(wallPhotos, wallPhotos.detectedOn);
+    final seen = <(String, String)>{};
+    for (final r in await customSelect('SELECT photo_id, outline, cx, cy, r '
+        'FROM marks WHERE outline IS NOT NULL ORDER BY rowid').get()) {
+      final photoId = r.read<String>('photo_id'), outline = r.read<String>('outline');
+      if (!seen.add((photoId, outline))) continue;
+      await customStatement(
+          'INSERT INTO holds (id, photo_id, outline, cx, cy, r, detected) '
+          'VALUES (?, ?, ?, ?, ?, ?, 0)',
+          [newId(), photoId, outline, r.read<double>('cx'), r.read<double>('cy'),
+           r.read<double>('r')]);
+    }
+    await m.alterTable(TableMigration(marks,
+      newColumns: [marks.holdId],
+      columnTransformer: {
+        marks.holdId: const CustomExpression<String>(
+            '(SELECT h.id FROM holds h WHERE h.photo_id = marks.photo_id '
+            'AND h.outline = marks.outline)'),
+      },
+    ));
+    await m.createIndex(marksHold);
+  }
 
   // ── Walls ──────────────────────────────────────────────────────────────
 
@@ -356,7 +451,7 @@ class AppDatabase extends _$AppDatabase {
         await (delete(walls)..where((w) => w.id.equals(id))).go();
         return DeletedWall(
           wall: wall, layouts: ls, photos: tree.photos, images: tree.images,
-          problems: tree.problems, marks: tree.marks,
+          holds: tree.holds, problems: tree.problems, marks: tree.marks,
         );
       });
 
@@ -365,8 +460,9 @@ class AppDatabase extends _$AppDatabase {
   Future<({
     List<WallPhoto>      photos,
     List<WallPhotoImage> images,
+    List<Hold>           holds,
     List<Problem>        problems,
-    List<Mark>           marks,
+    List<MarkRow>        marks,
   })> _takeLayouts(List<String> layoutIds) async {
     final ps = await (select(wallPhotos)
           ..where((p) => p.layoutId.isIn(layoutIds)))
@@ -374,6 +470,8 @@ class AppDatabase extends _$AppDatabase {
     final photoIds = [for (final p in ps) p.id];
     final images = await (select(wallPhotoBytes)
           ..where((b) => b.photoId.isIn(photoIds)))
+        .get();
+    final hs = await (select(holds)..where((h) => h.photoId.isIn(photoIds)))
         .get();
     final probs = await (select(problems)
           ..where((p) => p.layoutId.isIn(layoutIds)))
@@ -386,10 +484,11 @@ class AppDatabase extends _$AppDatabase {
 
     await (delete(marks)..where((m) => m.problemId.isIn(problemIds))).go();
     await (delete(problems)..where((p) => p.id.isIn(problemIds))).go();
+    await (delete(holds)..where((h) => h.photoId.isIn(photoIds))).go();
     await (delete(wallPhotoBytes)..where((b) => b.photoId.isIn(photoIds))).go();
     await (delete(wallPhotos)..where((p) => p.id.isIn(photoIds))).go();
     await (delete(layouts)..where((l) => l.id.isIn(layoutIds))).go();
-    return (photos: ps, images: images, problems: probs, marks: ms);
+    return (photos: ps, images: images, holds: hs, problems: probs, marks: ms);
   }
 
   /// Puts back what [deleteWall] removed, ids and list position included.
@@ -404,6 +503,7 @@ class AppDatabase extends _$AppDatabase {
           b.insertAll(layouts,        d.layouts);
           b.insertAll(wallPhotos,     d.photos);
           b.insertAll(wallPhotoBytes, d.images);
+          b.insertAll(holds,          d.holds);
           b.insertAll(problems,       d.problems);
           b.insertAll(marks,          d.marks);
         });
@@ -492,7 +592,7 @@ class AppDatabase extends _$AppDatabase {
         final tree = await _takeLayouts([id]);
         return DeletedLayout(
           layout: l, photos: tree.photos, images: tree.images,
-          problems: tree.problems, marks: tree.marks,
+          holds: tree.holds, problems: tree.problems, marks: tree.marks,
         );
       });
 
@@ -502,6 +602,7 @@ class AppDatabase extends _$AppDatabase {
         b.insert(layouts, d.layout);
         b.insertAll(wallPhotos,     d.photos);
         b.insertAll(wallPhotoBytes, d.images);
+        b.insertAll(holds,          d.holds);
         b.insertAll(problems,       d.problems);
         b.insertAll(marks,          d.marks);
       });
@@ -591,8 +692,8 @@ class AppDatabase extends _$AppDatabase {
         }
       });
 
-  /// Deletes a photo no mark sits on. Throws [PhotoInUse], naming the
-  /// problems, if any mark does (retired problems count too).
+  /// Deletes a photo no mark sits on, with its holds. Throws [PhotoInUse],
+  /// naming the problems, if any mark does (retired problems count too).
   Future<DeletedPhoto> deletePhoto(String id) => transaction(() async {
         final users = await (selectOnly(problems, distinct: true).join([
           innerJoin(marks, marks.problemId.equalsExp(problems.id)),
@@ -607,15 +708,19 @@ class AppDatabase extends _$AppDatabase {
         final photo = await (select(wallPhotos)..where((p) => p.id.equals(id)))
             .getSingle();
         final image = (await photoImage(id))!;
+        final hs    = await (select(holds)..where((h) => h.photoId.equals(id)))
+            .get();
+        await (delete(holds)..where((h) => h.photoId.equals(id))).go();
         await (delete(wallPhotoBytes)..where((b) => b.photoId.equals(id))).go();
         await (delete(wallPhotos)..where((p) => p.id.equals(id))).go();
-        return DeletedPhoto(photo: photo, image: image);
+        return DeletedPhoto(photo: photo, image: image, holds: hs);
       });
 
   /// Puts back what [deletePhoto] removed, in its old place.
   Future<void> restorePhoto(DeletedPhoto d) => batch((b) {
         b.insert(wallPhotos,     d.photo);
         b.insert(wallPhotoBytes, d.image);
+        b.insertAll(holds,       d.holds);
       });
 
   // ── Problems ───────────────────────────────────────────────────────────
@@ -633,26 +738,38 @@ class AppDatabase extends _$AppDatabase {
 
   /// Every mark of a layout's problems, in drawing order, for the list's
   /// thumbnails: one query for the whole list rather than one per row.
-  Stream<List<Mark>> watchLayoutMarks(String layoutId) => (select(marks)
-        ..where((m) => m.problemId.isInQuery(selectOnly(problems)
-          ..addColumns([problems.id])
-          ..where(problems.layoutId.equals(layoutId))))
-        ..orderBy([(_) => OrderingTerm(expression: _rowid)]))
-      .watch();
+  Stream<List<Mark>> watchLayoutMarks(String layoutId) =>
+      _marksWhere(marks.problemId.isInQuery(selectOnly(problems)
+        ..addColumns([problems.id])
+        ..where(problems.layoutId.equals(layoutId)))).watch();
 
   /// A problem's marks in the order they were placed, which is the order
   /// they draw in.
-  Future<List<Mark>> marksOf(String problemId) => _marksOf(problemId).get();
+  Future<List<Mark>> marksOf(String problemId) =>
+      _marksWhere(marks.problemId.equals(problemId)).get();
 
   Stream<List<Mark>> watchMarksOf(String problemId) =>
-      _marksOf(problemId).watch();
+      _marksWhere(marks.problemId.equals(problemId)).watch();
 
-  SimpleSelectStatement<$MarksTable, Mark> _marksOf(String problemId) =>
-      select(marks)
-        ..where((m) => m.problemId.equals(problemId))
-        ..orderBy([(_) => OrderingTerm(expression: _rowid)]);
+  /// Marks as read: each on a hold with that hold's outline and circle.
+  Selectable<Mark> _marksWhere(Expression<bool> where) => (select(marks).join([
+        leftOuterJoin(holds, holds.id.equalsExp(marks.holdId)),
+      ])
+        ..where(where)
+        ..orderBy([OrderingTerm(expression: _markRowid)]))
+      .map((r) {
+        final m = r.readTable(marks);
+        final h = r.readTableOrNull(holds);
+        return Mark(
+          id: m.id, problemId: m.problemId, photoId: m.photoId,
+          holdId: m.holdId, role: m.role,
+          cx: h?.cx ?? m.cx, cy: h?.cy ?? m.cy, r: h?.r ?? m.r,
+          outline: h?.outline,
+        );
+      });
 
-  static const _rowid = CustomExpression<int>('rowid');
+  static const _rowid     = CustomExpression<int>('rowid');
+  static const _markRowid = CustomExpression<int>('marks.rowid');
 
   /// Whether [name] is taken in [layoutId] by a problem other than
   /// [exceptId], ignoring case. Compared in Dart, like [wallNameTaken].
@@ -725,10 +842,16 @@ class AppDatabase extends _$AppDatabase {
   Future<DeletedProblem> deleteProblem(String id) => transaction(() async {
         final problem = await (select(problems)..where((p) => p.id.equals(id)))
             .getSingle();
-        final ms = await marksOf(id);
+        final ms = await (select(marks)
+              ..where((m) => m.problemId.equals(id))
+              ..orderBy([(_) => OrderingTerm(expression: _rowid)]))
+            .get();
+        final hs = await (select(holds)
+              ..where((h) => h.id.isIn([for (final m in ms) ?m.holdId])))
+            .get();
         await (delete(marks)..where((m) => m.problemId.equals(id))).go();
         await (delete(problems)..where((p) => p.id.equals(id))).go();
-        return DeletedProblem(problem: problem, marks: ms);
+        return DeletedProblem(problem: problem, marks: ms, holds: hs);
       });
 
   /// Puts back what [deleteProblem] removed, marks in their drawing order. If
@@ -741,7 +864,12 @@ class AppDatabase extends _$AppDatabase {
             .map((p) => p.name);
         await into(problems).insert(
             d.problem.copyWith(name: freeName(d.problem.name, taken)));
-        await batch((b) => b.insertAll(marks, d.marks));
+        await batch((b) {
+          // A hold deleted since (it was unmarked once this problem went)
+          // comes back; one still here stays as it is now.
+          b.insertAll(holds, d.holds, mode: InsertMode.insertOrIgnore);
+          b.insertAll(marks, d.marks);
+        });
       });
 
   /// Takes a problem out of use, usually because a hold moved: it stays,
@@ -790,12 +918,42 @@ class AppDatabase extends _$AppDatabase {
     if (!marks.every((m) => photoIds.contains(m.photoId))) {
       throw ArgumentError("A mark's photo must belong to the problem's layout");
     }
+    await _checkHolds(marks);
   }
 
-  Future<void> _insertMarks(String problemId, List<MarkInput> ms) =>
-      batch((b) => b.insertAll(marks, [
-            for (final m in ms) _markRow(problemId, m),
-          ]));
+  /// Throws [ArgumentError] if a mark is on a hold of another photo.
+  Future<void> _checkHolds(List<MarkInput> ms) async {
+    final photoOf = {
+      for (final h in await (select(holds)
+            ..where((h) => h.id.isIn([for (final m in ms) ?m.holdId])))
+          .get())
+        h.id: h.photoId,
+    };
+    for (final m in ms) {
+      final p = photoOf[m.holdId];
+      if (p != null && p != m.photoId) {
+        throw ArgumentError("A mark's hold must be on the mark's photo");
+      }
+    }
+  }
+
+  /// Writes [ms] for [problemId], each outline mark's hold first (made, or
+  /// its outline replaced for every problem marking it).
+  Future<void> _insertMarks(String problemId, List<MarkInput> ms) async {
+    final placed = [for (final m in ms) _onHold(m)];
+    await batch((b) {
+      for (final m in placed) {
+        if (m.outline != null) b.insert(holds, _holdRow(m), onConflict: DoUpdate((_) => _holdRow(m)));
+      }
+      b.insertAll(marks, [for (final m in placed) _markRow(problemId, m)]);
+    });
+  }
+
+  /// [m] with a new hold's id if it has an outline but no hold yet.
+  static MarkInput _onHold(MarkInput m) => m.outline == null || m.holdId != null
+      ? m
+      : (id: m.id, photoId: m.photoId, role: m.role, cx: m.cx, cy: m.cy,
+         r: m.r, outline: m.outline, holdId: newId());
 
   /// Appends one mark to a saved problem: a trash undone after the editor
   /// that offered it has saved and closed. Returns false if the problem or
@@ -812,7 +970,12 @@ class AppDatabase extends _$AppDatabase {
             photo.layoutId != problem.layoutId) {
           return false;
         }
-        await into(marks).insert(_markRow(problemId, mark),
+        final m = _onHold(mark);
+        await _checkHolds([m]);
+        if (m.outline != null) {
+          await into(holds).insert(_holdRow(m), mode: InsertMode.insertOrIgnore);
+        }
+        await into(marks).insert(_markRow(problemId, m),
             mode: InsertMode.insertOrIgnore);
         return true;
       });
@@ -820,9 +983,63 @@ class AppDatabase extends _$AppDatabase {
   MarksCompanion _markRow(String problemId, MarkInput m) =>
       MarksCompanion.insert(
         id: Value(m.id), problemId: problemId, photoId: m.photoId,
+        holdId: Value(m.outline == null ? null : m.holdId),
         role: m.role, cx: m.cx, cy: m.cy, r: m.r,
-        outline: Value(m.outline),
       );
+
+  HoldsCompanion _holdRow(MarkInput m) => HoldsCompanion.insert(
+        id: Value(m.holdId!), photoId: m.photoId, outline: m.outline!,
+        cx: m.cx, cy: m.cy, r: m.r, detected: const Value(false),
+      );
+
+  // ── Holds ──────────────────────────────────────────────────────────────
+
+  /// A photo's holds, for the editor to show and to snap taps to.
+  Stream<List<Hold>> watchHolds(String photoId) =>
+      (select(holds)..where((h) => h.photoId.equals(photoId))).watch();
+
+  /// Deletes a hold no mark is on: one the hold model found that isn't a
+  /// hold. Throws [HoldInUse], naming the problems, if a mark is on it.
+  Future<Hold> deleteHold(String id) => transaction(() async {
+        final users = await (selectOnly(problems, distinct: true).join([
+          innerJoin(marks, marks.problemId.equalsExp(problems.id)),
+        ])
+              ..addColumns([problems.name])
+              ..where(marks.holdId.equals(id))
+              ..orderBy([OrderingTerm(expression: problems.name)]))
+            .map((r) => r.read(problems.name)!)
+            .get();
+        if (users.isNotEmpty) throw HoldInUse(users);
+        final hold = await (select(holds)..where((h) => h.id.equals(id)))
+            .getSingle();
+        await (delete(holds)..where((h) => h.id.equals(id))).go();
+        return hold;
+      });
+
+  /// Puts back a hold [deleteHold] removed.
+  Future<void> restoreHold(Hold h) =>
+      into(holds).insert(h, mode: InsertMode.insertOrIgnore);
+
+  /// Records what the hold model found on a photo by itself, on [on]: its
+  /// detected holds no mark is on are replaced by [found]; holds a tap made
+  /// or a mark is on stay, and a found outline mostly over one of them is
+  /// left out by the caller.
+  Future<void> putDetectedHolds(String photoId, List<HoldsCompanion> found,
+      {required DateTime on}) => transaction(() async {
+        await (delete(holds)
+              ..where((h) =>
+                  h.photoId.equals(photoId) & h.detected &
+                  h.id.isNotInQuery(selectOnly(marks)
+                    ..addColumns([marks.holdId])
+                    ..where(marks.holdId.isNotNull()))))
+            .go();
+        await batch((b) => b.insertAll(holds, [
+              for (final f in found)
+                f.copyWith(photoId: Value(photoId), detected: const Value(true)),
+            ]));
+        await (update(wallPhotos)..where((p) => p.id.equals(photoId)))
+            .write(WallPhotosCompanion(detectedOn: Value(dateStrFrom(on))));
+      });
 
   // ── Backups ────────────────────────────────────────────────────────────
 
@@ -850,8 +1067,10 @@ class AppDatabase extends _$AppDatabase {
               ..where((p) => p.layoutId.isIn(layoutIds))
               ..orderBy([(p) => OrderingTerm(expression: p.name)]))
             .get();
-        final ms = await (select(marks)
-              ..where((m) => m.problemId.isIn([for (final p in probs) p.id]))
+        final ms = await _marksWhere(
+            marks.problemId.isIn([for (final p in probs) p.id])).get();
+        final hs = await (select(holds)
+              ..where((h) => h.photoId.isIn([for (final p in ps) p.id]))
               ..orderBy([(_) => OrderingTerm(expression: _rowid)]))
             .get();
         // Only the full-size bytes: a thumbnail is a quarter of the size
@@ -863,8 +1082,8 @@ class AppDatabase extends _$AppDatabase {
                 r.read(wallPhotoBytes.photoId)!, r.read(wallPhotoBytes.data)!))
             .get();
         return BackupRows(
-          walls: ws, layouts: ls, photos: ps, problems: probs, marks: ms,
-          photoData: Map.fromEntries(data),
+          walls: ws, layouts: ls, photos: ps, holds: hs, problems: probs,
+          marks: ms, photoData: Map.fromEntries(data),
         );
       });
 
@@ -925,6 +1144,14 @@ class AppDatabase extends _$AppDatabase {
               .get())
             p.id: p,
         };
+        // Holds on the backup's photos, by id and by (photo, outline): a
+        // format 1–2 mark's outline lands on the hold already there.
+        final hereHolds = await (select(holds)
+              ..where((h) => h.photoId.isIn([for (final p in b.photos) p.id])
+                  | h.id.isIn([for (final h in b.holds) h.id])))
+            .get();
+        final holdById   = {for (final h in hereHolds) h.id: h};
+        final holdByShape = {for (final h in hereHolds) (h.photoId, h.outline): h.id};
         final hereMarks = (await (selectOnly(marks)
                   ..addColumns([marks.id])
                   ..where(marks.id.isIn([for (final m in b.marks) m.id])))
@@ -1054,13 +1281,41 @@ class AppDatabase extends _$AppDatabase {
               name: name, grade: off ? const Value(null) : Value(p.grade)));
         }
 
-        final addMarks = <Mark>[];
+        final addHolds = <Hold>[];
+        for (final h in b.holds) {
+          final here = holdById[h.id];
+          if (here != null) {
+            if (here.photoId != h.photoId) {
+              throw BackupClash('a hold is on a different photo here');
+            }
+            continue;
+          }
+          addHolds.add(h);
+          holdById[h.id] = h;
+          holdByShape.putIfAbsent((h.photoId, h.outline), () => h.id);
+        }
+
+        final addMarks = <MarkRow>[];
         for (final m in b.marks) {
           if (skipped.contains(m.problemId)) continue;
           if (hereMarks.contains(m.id)) {
             throw BackupClash('a mark is on a different problem here');
           }
-          addMarks.add(m);
+          var holdId = m.holdId;
+          if (holdId == null && m.outline != null) {
+            // Format 1–2: the outline was the mark's own.
+            holdId = holdByShape[(m.photoId, m.outline!)];
+            if (holdId == null) {
+              final h = Hold(id: newId(), photoId: m.photoId, outline: m.outline!,
+                  cx: m.cx, cy: m.cy, r: m.r, detected: false);
+              addHolds.add(h);
+              holdById[h.id] = h;
+              holdByShape[(h.photoId, h.outline)] = holdId = h.id;
+            }
+          }
+          addMarks.add(MarkRow(id: m.id, problemId: m.problemId,
+              photoId: m.photoId, holdId: holdId, role: m.role,
+              cx: m.cx, cy: m.cy, r: m.r));
         }
 
         // ── Write: one batch, layouts ended before the new current ones go
@@ -1075,6 +1330,7 @@ class AppDatabase extends _$AppDatabase {
           bt.insertAll(layouts,        addLayouts);
           bt.insertAll(wallPhotos,     addPhotos);
           bt.insertAll(wallPhotoBytes, addBytes);
+          bt.insertAll(holds,          addHolds);
           bt.insertAll(problems,       addProblems);
           bt.insertAll(marks,          addMarks);
         });
