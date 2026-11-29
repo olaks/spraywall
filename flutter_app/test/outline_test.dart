@@ -64,13 +64,13 @@ void main() {
         photo, minArea: 64), isNull);
   });
 
-  test('a saved outline under a tap: the newest that holds it', () {
-    const older = [Offset(0.40, 0.40), Offset(0.60, 0.40), Offset(0.5, 0.6)];
+  test('the hold under a tap: the smallest outline holding it', () {
+    const small = [Offset(0.45, 0.45), Offset(0.55, 0.45), Offset(0.5, 0.55)];
     const apart = [Offset(0.8, 0.8), Offset(0.9, 0.8), Offset(0.85, 0.9)];
-    expect(savedOutlineAt([older, box, apart], const Offset(0.5, 0.5)), box);
-    expect(savedOutlineAt([box, older], const Offset(0.5, 0.5)), older);
-    expect(savedOutlineAt([older, box], const Offset(0.85, 0.85)), isNull);
-    expect(savedOutlineAt(const [], const Offset(0.5, 0.5)), isNull);
+    expect(holdAt([box, small, apart], const Offset(0.5, 0.48)), 1);
+    expect(holdAt([small, box], const Offset(0.5, 0.48)), 0);
+    expect(holdAt([box, small], const Offset(0.85, 0.85)), isNull);
+    expect(holdAt(const [], const Offset(0.5, 0.5)), isNull);
   });
 
   group('editor', () {

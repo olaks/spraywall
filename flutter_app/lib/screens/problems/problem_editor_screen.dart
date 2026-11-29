@@ -186,6 +186,63 @@ class _EditorState extends ConsumerState<_Editor> {
 
   List<MarkInput> get _inputs => [for (final m in _marks.marks) m.input];
 
+  /// A tap on the photo away from the marks, at ([cx], [cy]) normalised:
+  /// a mark on the hold under it, taken as it is, unless the hold model found
+  /// it by itself (a detected hold), which is outlined afresh at the tap.
+  /// Away from every hold, a new one outlined at the tap; a circle where
+  /// none is found.
+  Future<void> _tapAt(WallPhoto photo, (double, double) at,
+      TransformationController view) async {
+    final (cx, cy) = at;
+    final tap      = Offset(cx, cy);
+    final holds    = ref.read(holdsProvider(photo.id)).value ?? const <Hold>[];
+    final outlines = [for (final h in holds) decodeOutline(h.outline)!];
+    final i        = holdAt(outlines, tap);
+    final hit      = i == null ? null : holds[i];
+    final outline  = hit != null && !hit.detected
+        ? outlines[i!]
+        : await _outlineAt(photo, tap, view) ?? (hit == null ? null : outlines[i!]);
+    if (!mounted) return;
+    _marks.place(photo.id, cx, cy,
+        outline: outline, photo: _photoSize, holdId: hit?.id);
+  }
+
+  /// The hold's outline at [tap] (normalised): the hold model's when it has
+  /// read the photo; until then, or without it, the traced one when the
+  /// photo's pixels are in. Zoomed in, the tracer looks closer. Null where
+  /// neither finds a hold.
+  Future<Outline?> _outlineAt(WallPhoto photo, Offset tap,
+      TransformationController view) async {
+    final model  = ref.read(holdModelProvider).value;
+    final seen   = ref.read(holdEmbeddingProvider(photo.id)).value;
+    if (model != null && seen != null) return model.outline(seen, tap);
+    final pixels = ref.read(photoPixelsProvider(photo.id)).value;
+    return pixels == null
+        ? null
+        : traceHold(pixels, tap,
+            traceRadius(view.value.getMaxScaleOnAxis(), _photoSize.width));
+  }
+
+  /// A long press on a hold no mark here is on deletes it, with an undo: a
+  /// hold the hold model found that isn't one. A hold another problem marks
+  /// stays, and says which.
+  Future<void> _deleteHoldAt(WallPhoto photo, (double, double) at) async {
+    final (cx, cy) = at;
+    final holds = ref.read(holdsProvider(photo.id)).value ?? const <Hold>[];
+    final i = holdAt([for (final h in holds) decodeOutline(h.outline)!],
+        Offset(cx, cy));
+    if (i == null || _marks.marks.any((m) => m.holdId == holds[i].id)) return;
+    final db        = ref.read(dbProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final gone = await db.deleteHold(holds[i].id);
+      showUndoSnackBar(messenger,
+          message: 'Deleted hold', onUndo: () => db.restoreHold(gone));
+    } on HoldInUse catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
   Future<ProblemDetails?> _detailsSheet({
     required String                            actionLabel,
     required Future<void> Function(ProblemDetails) submit,
@@ -276,10 +333,12 @@ class _EditorState extends ConsumerState<_Editor> {
     final view     = _view(photo.id);
     final selected = _marks.selected;
     // Decoded as soon as the photo is on screen, ready for the first tap;
-    // the layout's saved outlines likewise.
+    // the photo's holds likewise, shown faintly where no mark here is on
+    // one.
     ref.watch(photoPixelsProvider(photo.id));
     ref.watch(holdEmbeddingProvider(photo.id));
-    ref.watch(layoutMarksProvider(widget.layout.id));
+    final holds  = ref.watch(holdsProvider(photo.id)).value ?? const <Hold>[];
+    final marked = {for (final m in _marks.marks) ?m.holdId};
     final hint     = _marks.marks.isEmpty
         ? null
         : switch ((_marks.hasStart, _marks.hasFinish)) {
@@ -330,35 +389,12 @@ class _EditorState extends ConsumerState<_Editor> {
                 controller: view,
                 marks:      _marks.marksOn(photo.id),
                 selectedId: selected?.id,
-                onTapEmpty: (p) async {
-                  final (cx, cy) = normalise(p, _photoSize);
-                  // A hold another problem has outlined keeps that outline,
-                  // fixed up or not. Otherwise the hold model's outline when
-                  // it has read the photo; until then (or without it) the
-                  // traced one when the photo's pixels are in and there's a
-                  // hold to trace; else a circle. Zoomed in, the tracer
-                  // looks closer.
-                  final saved   = savedOutlineAt([
-                    for (final m in ref.read(
-                        layoutMarksProvider(widget.layout.id)).value ??
-                        const <Mark>[])
-                      if (m.photoId == photo.id) ?decodeOutline(m.outline),
-                  ], Offset(cx, cy));
-                  final model   = ref.read(holdModelProvider).value;
-                  final seen    = ref.read(holdEmbeddingProvider(photo.id)).value;
-                  final pixels  = ref.read(photoPixelsProvider(photo.id)).value;
-                  final outline = saved ??
-                      (model != null && seen != null
-                          ? await model.outline(seen, Offset(cx, cy))
-                          : pixels == null
-                              ? null
-                              : traceHold(pixels, Offset(cx, cy),
-                                  traceRadius(view.value.getMaxScaleOnAxis(),
-                                      _photoSize.width)));
-                  if (!mounted) return;
-                  _marks.place(photo.id, cx, cy,
-                      outline: outline, photo: _photoSize);
-                },
+                holds: [
+                  for (final h in holds)
+                    if (!marked.contains(h.id)) decodeOutline(h.outline)!,
+                ],
+                onTapEmpty: (p) => _tapAt(photo, normalise(p, _photoSize), view),
+                onLongPressEmpty: (p) => _deleteHoldAt(photo, normalise(p, _photoSize)),
                 onTapMark: _marks.select,
                 onMove: (id, d) => _marks.move(
                     id, d.dx / _photoSize.width, d.dy / _photoSize.height),

@@ -21,8 +21,15 @@ class MarkLayer extends StatelessWidget {
   final List<EditMark>           marks;
   final String?                  selectedId;
 
+  /// The photo's holds no mark here is on, drawn faintly under the marks:
+  /// what a tap snaps to. They take no gestures of their own.
+  final List<Outline>         holds;
+
   /// A tap on the photo away from every mark, in photo pixels.
   final ValueChanged<Offset>? onTapEmpty;
+
+  /// A long press on the photo away from every mark, in photo pixels.
+  final ValueChanged<Offset>? onLongPressEmpty;
   final ValueChanged<String>? onTapMark;
 
   /// The selected mark dragged by a delta in photo pixels.
@@ -56,7 +63,9 @@ class MarkLayer extends StatelessWidget {
     required this.controller,
     required this.marks,
     this.selectedId,
+    this.holds = const [],
     this.onTapEmpty,
+    this.onLongPressEmpty,
     this.onTapMark,
     this.onMove,
     this.onResize,
@@ -82,8 +91,18 @@ class MarkLayer extends StatelessWidget {
                 onTapUp: onTapEmpty == null
                     ? null
                     : (d) => onTapEmpty!(d.localPosition),
+                onLongPressStart: onLongPressEmpty == null
+                    ? null
+                    : (d) => onLongPressEmpty!(d.localPosition),
               ),
             ),
+            if (holds.isNotEmpty)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                      painter: _HoldsPainter(holds, photo, zoom)),
+                ),
+              ),
             // Selected last: it paints on top and wins hit tests.
             for (final m in marks) _markWidget(m, zoom),
             if (onDraw != null)
@@ -354,4 +373,36 @@ class _StrokePainter extends CustomPainter {
   @override
   bool shouldRepaint(_StrokePainter o) =>
       o.stroke != stroke || o.role != role || o.zoom != zoom;
+}
+
+
+/// The photo's holds, faint: a thin light line with a dark edge, so it
+/// shows on pale and dark holds alike, the same width on screen at any zoom.
+class _HoldsPainter extends CustomPainter {
+  final List<Outline> holds;
+  final Size          photo;
+  final double        zoom;
+  _HoldsPainter(this.holds, this.photo, this.zoom);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final edge = Paint()
+      ..style       = PaintingStyle.stroke
+      ..strokeWidth = 3 / zoom
+      ..color       = const Color(0x55000000);
+    final line = Paint()
+      ..style       = PaintingStyle.stroke
+      ..strokeWidth = 1.5 / zoom
+      ..color       = const Color(0x99FFFFFF);
+    for (final o in holds) {
+      final path = Path()..addPolygon(outlinePx(o, photo), true);
+      canvas
+        ..drawPath(path, edge)
+        ..drawPath(path, line);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_HoldsPainter old) =>
+      old.holds != holds || old.photo != photo || old.zoom != zoom;
 }

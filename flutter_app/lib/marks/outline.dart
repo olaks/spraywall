@@ -36,12 +36,20 @@ List<Offset> outlinePx(Outline o, Size photo) => [
       for (final p in o) Offset(p.dx * photo.width, p.dy * photo.height),
     ];
 
-/// Of the [saved] outlines, oldest first, the newest with [tap] inside it,
-/// both normalised: a hold already outlined, perhaps fixed up by hand, is
-/// taken as it was rather than traced again. Inside is the same in
-/// normalised and pixel terms, so the photo's size isn't needed.
-Outline? savedOutlineAt(Iterable<Outline> saved, Offset tap) =>
-    saved.where((o) => pointInPolygon(tap, o)).lastOrNull;
+/// Which of the [holds]' outlines [tap] is inside, both normalised: the
+/// smallest, as a small hold can sit on a bigger one (a volume). Null when
+/// none. Inside is the same in normalised and pixel terms, and the smallest
+/// too on one photo, so the photo's size isn't needed.
+int? holdAt(List<Outline> holds, Offset tap) {
+  int? best;
+  for (var i = 0; i < holds.length; i++) {
+    if (pointInPolygon(tap, holds[i]) &&
+        (best == null || _area(holds[i]) < _area(holds[best]))) {
+      best = i;
+    }
+  }
+  return best;
+}
 
 /// The circle around [o], normalised like a mark: centred on the middle of
 /// its bounding box, through its farthest point, r a fraction of width.

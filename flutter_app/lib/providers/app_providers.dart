@@ -92,6 +92,10 @@ final holdEmbeddingProvider =
   return e;
 });
 
+/// A wall photo's holds, for the editor to show and to snap taps to.
+final holdsProvider = StreamProvider.autoDispose.family<List<Hold>, String>(
+    (ref, photoId) => ref.watch(dbProvider).watchHolds(photoId));
+
 /// Every mark of a layout's problems, for the list's thumbnails.
 final layoutMarksProvider = StreamProvider.family<List<Mark>, String>(
     (ref, layoutId) => ref.watch(dbProvider).watchLayoutMarks(layoutId));

@@ -255,4 +255,78 @@ void main() {
     await tapPhoto(tester, hold + const Offset(0, 45));
     expect(marks(tester).last.outline, isNotNull);
   });
+
+  Future<void> saveAs(WidgetTester tester, String name) async {
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('problem-name')), name);
+    await tester.pump();
+    await tester.tap(find.text('Save problem'));
+    await tester.pumpAndSettle();
+  }
+
+  List<Outline> shown(WidgetTester tester) =>
+      tester.widget<MarkLayer>(find.byType(MarkLayer)).holds;
+
+  testApp("a detected hold shows faintly; a tap on it outlines the hold "
+      "afresh, and saving makes it the problem's hold, no longer detected",
+      (tester) async {
+    // The hold model's own outline: a sliver of the hold.
+    const sliver = [Offset(0.49, 0.45), Offset(0.52, 0.45), Offset(0.505, 0.55)];
+    final c = enclosingCircle(sliver, photoSize);
+    await db.putDetectedHolds(photo, [
+      HoldsCompanion.insert(photoId: photo, outline: encodeOutline(sliver),
+          cx: c.cx, cy: c.cy, r: c.r),
+    ], on: DateTime(2026, 11, 20));
+    final detected = (await db.select(db.holds).get()).single;
+    await pumpApp(tester, db);
+    await goTo(tester, '/walls/$wall/problems/new');
+    expect(shown(tester), [sliver]);
+
+    await tapPhoto(tester, const Offset(805, 600));
+    final m = marks(tester).single;
+    expect(m.holdId, detected.id);
+    expect(m.r * 1600, greaterThan(50), reason: 'the whole hold, traced');
+    expect(shown(tester), isEmpty, reason: 'the mark is on it now');
+
+    await saveAs(tester, 'Pinch');
+    final hold = (await db.select(db.holds).get()).single;
+    expect((hold.id, hold.detected), (detected.id, false));
+    expect(hold.outline, encodeOutline(m.outline!));
+  });
+
+  testApp("a long press on a hold no problem marks deletes it, with an "
+      "undo; one another problem marks stays, and says which", (tester) async {
+    const fixed = [Offset(0.46, 0.44), Offset(0.56, 0.47), Offset(0.49, 0.56)];
+    final c     = enclosingCircle(fixed, photoSize);
+    await db.createProblem(layoutId: layout, name: 'Older',
+        setOn: DateTime(2026, 11, 20), marks: [
+      (id: newId(), photoId: photo, role: Role.hand,
+       cx: c.cx, cy: c.cy, r: c.r, outline: encodeOutline(fixed), holdId: null),
+    ]);
+    const junk = [Offset(0.15, 0.2), Offset(0.22, 0.2), Offset(0.22, 0.3),
+                  Offset(0.15, 0.3)];
+    final j    = enclosingCircle(junk, photoSize);
+    await db.putDetectedHolds(photo, [
+      HoldsCompanion.insert(photoId: photo, outline: encodeOutline(junk),
+          cx: j.cx, cy: j.cy, r: j.r),
+    ], on: DateTime(2026, 11, 20));
+    await pumpApp(tester, db);
+    await goTo(tester, '/walls/$wall/problems/new');
+    expect(shown(tester), hasLength(2));
+
+    await tester.longPressAt(screen(tester, const Offset(296, 300)));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.holds).get(), hasLength(1));
+    expect(find.text('Deleted hold'), findsOneWidget);
+    await tester.tap(find.text('UNDO'));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.holds).get(), hasLength(2));
+
+    await tester.longPressAt(screen(tester, hold));
+    await tester.pumpAndSettle();
+    expect(await db.select(db.holds).get(), hasLength(2));
+    expect(find.textContaining('Older'), findsOneWidget);
+    expect(marks(tester), isEmpty);
+  });
 }
