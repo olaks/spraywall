@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="ply" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D9B27C"/>
+      <stop offset="1" stop-color="#B98B52"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#121212"/>
+  <!-- the wall: a plywood panel, drawn as an overhang seen from below -->
+  <path d="M96 92 H416 L388 420 H124 Z" fill="url(#ply)"/>
+  <!-- t-nut grid -->
+  <g fill="#8A6538" opacity="0.55">
+    <circle cx="150" cy="130" r="4"/><circle cx="210" cy="130" r="4"/><circle cx="270" cy="130" r="4"/><circle cx="330" cy="130" r="4"/><circle cx="380" cy="130" r="4"/>
+    <circle cx="160" cy="250" r="4"/><circle cx="350" cy="250" r="4"/>
+    <circle cx="170" cy="370" r="4"/><circle cx="256" cy="380" r="4"/><circle cx="345" cy="370" r="4"/>
+  </g>
+  <!-- unmarked holds -->
+  <g fill="#6D4C41">
+    <path d="M176 182 q16 -10 28 2 q6 14 -10 20 q-20 2 -18 -22z"/>
+    <path d="M318 318 q18 -6 24 8 q0 14 -18 14 q-14 -4 -6 -22z"/>
+    <path d="M356 190 q10 -8 18 2 q2 12 -10 14 q-12 -2 -8 -16z"/>
+  </g>
+  <g fill="#E8E1D4">
+    <path d="M262 200 q12 -6 18 4 q2 10 -8 12 q-12 0 -10 -16z"/>
+    <path d="M150 300 q10 -6 16 4 q0 10 -10 10 q-10 -2 -6 -14z"/>
+  </g>
+  <!-- marked holds, outlined as the app draws them: start, hands, foot, finish -->
+  <path d="M206 326 q24 -20 48 -4 q14 22 -6 36 q-30 12 -44 -6 q-6 -14 2 -26z" fill="#455A64"/>
+  <path d="M284 248 q22 -16 44 -2 q12 20 -8 30 q-28 8 -40 -8 q-4 -12 4 -20z" fill="#FBC02D"/>
+  <path d="M210 218 q18 -14 38 -2 q10 18 -8 26 q-24 6 -34 -8 q-2 -10 4 -16z" fill="#43A047"/>
+  <path d="M274 382 q14 -10 28 0 q6 12 -6 16 q-18 4 -24 -6z" fill="#7E57C2"/>
+  <path d="M228 128 q26 -18 52 -2 q14 22 -8 32 q-32 10 -46 -8 q-4 -14 2 -22z" fill="#1E88E5"/>
+  <path d="M206 326 q24 -20 48 -4 q14 22 -6 36 q-30 12 -44 -6 q-6 -14 2 -26z" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M206 326 q24 -20 48 -4 q14 22 -6 36 q-30 12 -44 -6 q-6 -14 2 -26z" fill="none" stroke="#00E676" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M284 248 q22 -16 44 -2 q12 20 -8 30 q-28 8 -40 -8 q-4 -12 4 -20z" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M284 248 q22 -16 44 -2 q12 20 -8 30 q-28 8 -40 -8 q-4 -12 4 -20z" fill="none" stroke="#00B0FF" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M210 218 q18 -14 38 -2 q10 18 -8 26 q-24 6 -34 -8 q-2 -10 4 -16z" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M210 218 q18 -14 38 -2 q10 18 -8 26 q-24 6 -34 -8 q-2 -10 4 -16z" fill="none" stroke="#00B0FF" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M274 382 q14 -10 28 0 q6 12 -6 16 q-18 4 -24 -6z" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M274 382 q14 -10 28 0 q6 12 -6 16 q-18 4 -24 -6z" fill="none" stroke="#D500F9" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M228 128 q26 -18 52 -2 q14 22 -8 32 q-32 10 -46 -8 q-4 -14 2 -22z" fill="none" stroke="#000" stroke-opacity="0.55" stroke-width="13" stroke-linejoin="round"/>
+  <path d="M228 128 q26 -18 52 -2 q14 22 -8 32 q-32 10 -46 -8 q-4 -14 2 -22z" fill="none" stroke="#FF1744" stroke-width="7" stroke-linejoin="round"/>
+</svg>

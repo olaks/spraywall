@@ -8,8 +8,8 @@ outline with your finger. Problems are listed by grade. When you reset the
 wall, the old layout is archived with its photos and problems, and you start a
 new one.
 
-Runs on **Android**, **Linux desktop** and **the web**, built from one Flutter
-codebase. Everything stays on your device: no account and no server.
+Runs on **Android**, **Linux desktop** and **the web** (including iPhone and
+iPad, from the Home Screen), built from one Flutter codebase. Everything stays on your device: no account and no server.
 
 **[Download the latest release](https://github.com/olaks/spraywall/releases/latest)** ·
 **[Open the web app](https://olaks.github.io/spraywall/)** ·
@@ -50,6 +50,27 @@ Firefox. You don't need to install anything. Your data is stored in the
 browser (SQLite in OPFS). It's tied to that browser and site, and clearing
 site data deletes it, so export a backup now and then (see below). If the
 browser asks to let the site keep data persistently, allow it.
+
+### iPhone and iPad
+
+There is no App Store version. Use the web app, added to your Home Screen:
+
+1. Open **<https://olaks.github.io/spraywall/>** in **Safari**.
+2. Tap the **Share** button (the square with an arrow), then **Add to Home
+   Screen**, then **Add**.
+3. Start Spraywall from its Home Screen icon from now on. It opens full
+   screen, like an app.
+
+Use the Home Screen icon rather than a Safari tab. Safari can delete a site's
+data after a few weeks without a visit, but it keeps the data of apps added to
+the Home Screen. The Home Screen app and Safari also keep their data apart, so
+walls you make in one don't appear in the other.
+
+To add a wall photo, tap **Add a wall photo** and choose **Take Photo** or
+**Photo Library**. An exported backup goes through the share sheet or
+downloads; choose **Save to Files** to keep it. Export backups now and then
+anyway. Your data lives only on this device, and deleting the Home Screen icon
+deletes it.
 
 ## Usage
 
