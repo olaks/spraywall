@@ -32,7 +32,10 @@ echo "Deploying web for v$VERSION → https://olaks.github.io$BASE_HREF"
 echo "Building web release..."
 cd "$APP_DIR"
 flutter pub get
-flutter build web --release --base-href "$BASE_HREF"
+# No Flutter service worker: it would take the page's scope from
+# coi-serviceworker.js, whose headers make the page cross-origin isolated
+# (threads for SQLite in OPFS and for the hold model).
+flutter build web --release --base-href "$BASE_HREF" --pwa-strategy=none
 
 echo "Staging deploy dir at $DEPLOY_DIR..."
 cp -r "$WEB_BUILD/." "$DEPLOY_DIR/"

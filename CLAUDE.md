@@ -173,4 +173,7 @@ Cross-Origin-Opener-Policy: same-origin
 Cross-Origin-Embedder-Policy: require-corp
 ```
 GitHub Pages can't set them, so `web/coi-serviceworker.js` adds them; it must
-load before `flutter_bootstrap.js`. The Flutter dev server sets them itself.
+load before `flutter_bootstrap.js`. Build without Flutter's own service worker
+(`--pwa-strategy=none`, as `deploy-web.sh` does): it takes the same scope and
+the headers go. Until 1.2.0 it did, so web users' databases are in IndexedDB;
+`lib/database/connection_web.dart` keeps opening an existing one there. The Flutter dev server sets them itself.

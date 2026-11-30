@@ -1,8 +1,8 @@
 import 'package:drift/drift.dart';
-import 'package:drift_flutter/drift_flutter.dart';
 import '../photos/photo_import.dart';
 import '../utils/format_utils.dart';
 import '../utils/grades.dart';
+import 'connection.dart';
 import 'tables.dart';
 export 'tables.dart' show GradeScale, Role, newId;
 
@@ -268,13 +268,7 @@ String freeName(String name, Iterable<String> taken) {
 
 @DriftDatabase(tables: [Walls, Layouts, WallPhotos, WallPhotoBytes, Holds, Problems, Marks])
 class AppDatabase extends _$AppDatabase {
-  AppDatabase() : super(driftDatabase(
-    name: 'spraywall',
-    web: DriftWebOptions(
-      sqlite3Wasm: Uri.parse('sqlite3.wasm'),
-      driftWorker: Uri.parse('drift_worker.js'),
-    ),
-  ));
+  AppDatabase() : super(openConnection('spraywall'));
 
   /// Test-only: run against a caller-supplied executor (e.g. in-memory).
   AppDatabase.forTesting(super.e);
