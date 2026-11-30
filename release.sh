@@ -81,6 +81,9 @@ Manual checklist (spec: Testing Decisions):
       at phone size (share sheet / a folder on Linux / two downloads)
   [ ] Photos → a photo → Show problems on the sample wall: marks faint but
       findable, a tap on a shared hold lists the right problems
+  [ ] Android: Settings → Check for updates on the previous release offers
+      this one, downloads it, and the installer updates over it with the
+      walls still there (the first time it asks to allow installing apps)
 CHECKLIST
 
 echo "Building release APK..."

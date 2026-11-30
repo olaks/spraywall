@@ -9,6 +9,7 @@ import '../../providers/app_providers.dart';
 import '../../providers/backup_provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../update/app_update.dart';
 import '../../utils/pick_binary_file.dart';
 import '../../utils/share_file.dart';
 import '../../widgets/wide.dart';
@@ -59,7 +60,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _ProgressDialog(progress),
+      builder: (_) => _ProgressDialog('Importing backup', progress),
     );
 
     Object? failure;
@@ -116,12 +117,87 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
+  /// Asks GitHub for the latest release and, when it's newer, offers it:
+  /// on Android downloaded and handed to the installer, elsewhere its page.
+  Future<void> _checkForUpdates() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final updater   = ref.read(updaterProvider);
+    setState(() => _busy = true);
+    final ThisBuild build;
+    final Release   release;
+    try {
+      build   = await ref.read(thisBuildProvider.future);
+      release = await updater.latest();
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text("Couldn't check for updates: $e")));
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!isNewer(release.version, build.version)) {
+      messenger.showSnackBar(SnackBar(
+          content: Text('Version ${build.version} is the latest')));
+      return;
+    }
+    if (!mounted) return;
+    final installs = build.installs && release.apk != null;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key:     const ValueKey('update-available'),
+        title:   Text('Version ${release.version} is available'),
+        content: Text(installs
+            ? 'This is ${build.version}. Download and install the new '
+              'version? Your walls stay.'
+            : 'This is ${build.version}. Get the new version from its '
+              'release page.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Later'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(installs ? 'Update' : 'Open release page'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    if (!installs) {
+      await updater.openPage(release.page);
+      return;
+    }
+
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final progress  = ValueNotifier<_Progress>(
+        (step: 'Downloading ${release.version}', done: null));
+    setState(() => _busy = true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _ProgressDialog('Updating', progress),
+    );
+    try {
+      await updater.install(release, (done) => progress.value =
+          (step: 'Downloading ${release.version}', done: done));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Update failed: $e')));
+    } finally {
+      navigator.pop();
+      progress.dispose();
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final themeIdx = ref.watch(themeIndexProvider);
     final status   = ref.watch(backupProvider);
     final hasData  = ref.watch(wallsProvider).value?.isNotEmpty ?? false;
     final now      = ref.watch(clockProvider)();
+    final version  = ref.watch(thisBuildProvider).value?.version;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Settings',
@@ -162,6 +238,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   ref.read(themeIndexProvider.notifier).setTheme(i),
             ),
           ),
+
+          // The web app is always the latest.
+          if (!kIsWeb) ...[
+            const Divider(height: 32),
+            const _SectionLabel('ABOUT'),
+            ListTile(
+              key:      const ValueKey('check-for-updates'),
+              leading:  const Icon(Icons.system_update),
+              title:    const Text('Check for updates'),
+              subtitle: Text(version == null ? ' ' : 'Version $version'),
+              enabled:  !_busy,
+              onTap:    _checkForUpdates,
+            ),
+          ],
         ],
       )),
     );
@@ -170,16 +260,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
 typedef _Progress = ({String step, double? done});
 
-/// What the import is doing; it can't be dismissed, and closes itself.
+/// What an import or an update is doing; it can't be dismissed, and closes
+/// itself.
 class _ProgressDialog extends StatelessWidget {
+  final String                     title;
   final ValueListenable<_Progress> progress;
-  const _ProgressDialog(this.progress);
+  const _ProgressDialog(this.title, this.progress);
 
   @override
   Widget build(BuildContext context) => PopScope(
         canPop: false,
         child: AlertDialog(
-          title: const Text('Importing backup'),
+          title: Text(title),
           content: ValueListenableBuilder<_Progress>(
             valueListenable: progress,
             builder: (context, p, _) => Column(

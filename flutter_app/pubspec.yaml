@@ -51,6 +51,11 @@ dependencies:
   web: ^1.1.1
   flutter_onnxruntime: 1.10.0
 
+  # Check for updates (lib/update/): this build's version, and GitHub's
+  # latest release and its APK. http was already pulled in transitively.
+  package_info_plus: ^9.0.1
+  http: ^1.6.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

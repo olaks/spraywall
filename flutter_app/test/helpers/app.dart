@@ -16,6 +16,7 @@ import 'package:spraywall/providers/app_providers.dart';
 import 'package:spraywall/providers/backup_provider.dart';
 import 'package:spraywall/providers/theme_provider.dart';
 import 'package:spraywall/share/share_problem.dart';
+import 'package:spraywall/update/app_update.dart';
 import 'package:spraywall/utils/pick_binary_file.dart';
 import 'package:spraywall/utils/share_file.dart';
 
@@ -65,6 +66,46 @@ class FakeShare {
   }
 }
 
+/// Stands in for GitHub and the installer: answers with [build] and
+/// [release] (or throws [error]), and records what it was asked to do.
+class FakeUpdater implements Updater {
+  ThisBuild build;
+  Release   release;
+  Object?   error;
+  final installed = <Release>[];
+  final opened    = <Uri>[];
+
+  FakeUpdater({
+    this.build   = (version: '1.2.0', installs: true),
+    Release? release,
+  }) : release = release ?? fakeRelease('1.2.0');
+
+  @override
+  Future<ThisBuild> thisBuild() async => build;
+
+  @override
+  Future<Release> latest() async {
+    if (error != null) throw error!;
+    return release;
+  }
+
+  @override
+  Future<void> install(Release release, void Function(double? done) progress) async {
+    progress(0.5);
+    installed.add(release);
+  }
+
+  @override
+  Future<void> openPage(Uri page) async => opened.add(page);
+}
+
+/// A release of [version], with an APK unless [apk] is false.
+Release fakeRelease(String version, {bool apk = true}) => (
+  version: version,
+  page:    Uri.parse('https://github.com/olaks/spraywall/releases/tag/v$version'),
+  apk:     apk ? Uri.parse('https://example.com/spraywall-v$version.apk') : null,
+);
+
 /// A phone held upright: the narrow layout. Wide-window tests pass their
 /// own [pumpApp] size.
 const phone = Size(400, 800);
@@ -75,7 +116,8 @@ const phone = Size(400, 800);
 /// [keepPrefs] it reopens the app over what the last run stored, as a user
 /// coming back days later would. [pickedFile] is what the file picker hands
 /// back (null: the user backed out); [thumbMaker] replaces the inline
-/// thumbnail maker, to hold an import part-way.
+/// thumbnail maker, to hold an import part-way; [updater] stands in for
+/// GitHub and the installer.
 /// Photo import, reading a backup, making thumbnails, encoding share images
 /// and decoding a photo for tracing run inline: an isolate never finishes
 /// under fake time, nor does an engine decode.
@@ -89,6 +131,7 @@ Future<void> pumpApp(
   bool         keepPrefs = false,
   Uint8List?   pickedFile,
   Future<Uint8List> Function(Uint8List)? thumbMaker,
+  FakeUpdater? updater,
   List<Override> overrides = const [],
 }) async {
   tester.view.physicalSize     = size;
@@ -112,6 +155,7 @@ Future<void> pumpApp(
       holdModelProvider.overrideWith((ref) async => null),
       thumbMakerProvider.overrideWithValue(
           thumbMaker ?? (data) async => makeThumb(data)),
+      updaterProvider.overrideWithValue(updater ?? FakeUpdater()),
       if (clock != null) clockProvider.overrideWithValue(clock),
       ...overrides,
     ],

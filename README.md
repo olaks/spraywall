@@ -29,8 +29,11 @@ iPad, from the Home Screen), built from one Flutter codebase. Everything stays o
    manager to *install unknown apps*.
 3. Tap **Install**.
 
-To update, install the newer APK over the old one. Your walls and problems are
-kept.
+To update, tap **Settings → Check for updates**: the app asks GitHub for the
+latest release and, if it's newer, downloads it and opens the installer (the
+first time, allow Spraywall to *install unknown apps*). Or install the newer
+APK over the old one yourself. Either way your walls and problems are kept.
+The update check is the only time the app goes online, and only when you tap it.
 
 ### Linux (x64)
 
