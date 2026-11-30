@@ -36,6 +36,20 @@
   <!-- Adds COOP/COEP headers via service worker so WASM SQLite works on
        static hosts (GitHub Pages). Must load before flutter_bootstrap. -->
   <script src="coi-serviceworker.js"></script>
+  <!-- onnxruntime-web, self-hosted by scripts/fetch_ml.sh, for the hold
+       model (ADR 0003): the flutter_onnxruntime plugin calls it as the
+       global `ort`. proxy runs the model in a Web Worker, as Dart on the web
+       has no isolates and the page would freeze while it ran; the page's
+       cross-origin isolation lets it use several threads. -->
+  <script src="ort/ort.wasm.min.js"></script>
+  <script>
+    if (window.ort) {
+      ort.env.wasm.wasmPaths = new URL('ort/', document.baseURI).href;
+      ort.env.wasm.proxy = true;
+      ort.env.wasm.numThreads =
+        Math.min(4, navigator.hardwareConcurrency || 1);
+    }
+  </script>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

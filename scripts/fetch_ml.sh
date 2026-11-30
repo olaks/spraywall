@@ -8,6 +8,8 @@ set -euo pipefail
 #   .cache/ml/              ONNX Runtime for the Linux build, from
 #                           Microsoft's NuGet package, repacked the way the
 #                           flutter_onnxruntime plugin's CMake expects
+#   flutter_app/web/ort/    onnxruntime-web for the browser (its CPU,
+#                           WebAssembly build), served next to the app
 #
 # Safe to run again: a file already there with the right hash is kept.
 
@@ -63,5 +65,20 @@ if [[ ! -f "$TGZ" ]]; then
   tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
     -C "$STAGE" -cf - "onnxruntime-linux-x64-$ORT" | gzip -n > "$TGZ"
 fi
+
+# onnxruntime-web, which the plugin's web side calls as the global `ort`.
+# Versioned apart from the native runtime (npm has no 1.28.0); any version
+# runs the same model files. Self-hosted: the app talks to no other server,
+# and the page's cross-origin isolation (coi-serviceworker.js) would refuse
+# a CDN's scripts anyway unless it sent the right headers.
+ORT_WEB=1.31.1
+ORT_WEB_TGZ="$CACHE/onnxruntime-web-$ORT_WEB.tgz"
+fetch "https://registry.npmjs.org/onnxruntime-web/-/onnxruntime-web-$ORT_WEB.tgz" \
+  "$ORT_WEB_TGZ" bdccdb9fbb9ab537247c0c734e9b1d2b1b338b4f2a09faa58f0dc1cfa27c312c
+WEB_ORT="$ROOT/flutter_app/web/ort"
+mkdir -p "$WEB_ORT"
+for f in ort.wasm.min.js ort-wasm-simd-threaded.mjs ort-wasm-simd-threaded.wasm; do
+  tar -xzf "$ORT_WEB_TGZ" -O "package/dist/$f" > "$WEB_ORT/$f"
+done
 
 echo "ML files ready."

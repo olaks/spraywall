@@ -2,11 +2,11 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show Offset, Size;
 
-import 'package:flutter/foundation.dart' show compute;
-import 'package:flutter_onnxruntime/flutter_onnxruntime.dart';
+import 'package:flutter/foundation.dart' show compute, debugPrint;
 
 import 'hold_trace.dart';
 import 'mark_geometry.dart';
+import 'model_runtime.dart';
 import 'outline.dart';
 
 // The hold model (ADR 0003): MobileSAM, a small segmentation model, outlines
@@ -226,7 +226,7 @@ List<(int, int)> _traceContour(Uint8List m, int w, int h) {
 
 /// A photo as the encoder read it: its embedding stays in the runtime.
 class HoldEmbedding {
-  final OrtValue value;
+  final ModelTensor value;
   final int      w;
   final int      h;
   final double   scale;
@@ -238,19 +238,21 @@ class HoldEmbedding {
 
 /// MobileSAM's encoder and decoder, loaded from the app's assets.
 class HoldModel {
-  final OrtSession _encoder;
-  final OrtSession _decoder;
-  HoldModel._(this._encoder, this._decoder);
+  final ModelRuntime _rt;
+  final ModelSession _encoder;
+  final ModelSession _decoder;
+  HoldModel._(this._rt, this._encoder, this._decoder);
 
   /// The model, or null where it can't run: its files weren't fetched into
   /// the build, or the runtime failed to load.
   static Future<HoldModel?> load() async {
     try {
-      final ort = OnnxRuntime();
-      final encoder = await ort.createSessionFromAsset('assets/ml/mobile_sam_encoder.onnx');
-      final decoder = await ort.createSessionFromAsset('assets/ml/mobile_sam_decoder.onnx');
-      return HoldModel._(encoder, decoder);
-    } catch (_) {
+      final rt      = modelRuntime();
+      final encoder = await rt.open('assets/ml/mobile_sam_encoder.onnx');
+      final decoder = await rt.open('assets/ml/mobile_sam_decoder.onnx');
+      return HoldModel._(rt, encoder, decoder);
+    } catch (e) {
+      debugPrint('Hold model not loaded (the tracer stands in): $e');
       return null;
     }
   }
@@ -258,7 +260,7 @@ class HoldModel {
   /// [px] read by the encoder: scaled in an isolate, then run.
   Future<HoldEmbedding> encode(PhotoPixels px) async {
     final frame = await compute(framePixels, px);
-    final input = await OrtValue.fromList(frame.rgb, [frame.h, frame.w, 3]);
+    final input = await _rt.tensor(frame.rgb, [frame.h, frame.w, 3]);
     try {
       final out = await _encoder.run({'input_image': input});
       return HoldEmbedding(out['image_embeddings']!, frame.w, frame.h,
@@ -273,23 +275,18 @@ class HoldModel {
   Future<Outline?> outline(HoldEmbedding e, Offset tap) async {
     final fx = tap.dx * e.photo.width * e.scale, fy = tap.dy * e.photo.height * e.scale;
     final inputs = {
-      'point_coords':   await OrtValue.fromList(Float32List.fromList([fx, fy, 0, 0]), [1, 2, 2]),
-      'point_labels':   await OrtValue.fromList(Float32List.fromList([1, -1]), [1, 2]),
-      'mask_input':     await OrtValue.fromList(Float32List(_maskCells * _maskCells), [1, 1, _maskCells, _maskCells]),
-      'has_mask_input': await OrtValue.fromList(Float32List(1), [1]),
-      'orig_im_size':   await OrtValue.fromList(
+      'point_coords':   await _rt.tensor(Float32List.fromList([fx, fy, 0, 0]), [1, 2, 2]),
+      'point_labels':   await _rt.tensor(Float32List.fromList([1, -1]), [1, 2]),
+      'mask_input':     await _rt.tensor(Float32List(_maskCells * _maskCells), [1, 1, _maskCells, _maskCells]),
+      'has_mask_input': await _rt.tensor(Float32List(1), [1]),
+      'orig_im_size':   await _rt.tensor(
           Float32List.fromList([e.h.toDouble(), e.w.toDouble()]), [2]),
     };
-    Map<String, OrtValue>? out;
+    Map<String, ModelTensor>? out;
     try {
       out = await _decoder.run({'image_embeddings': e.value, ...inputs});
-      final scores = [
-        for (final s in await out['iou_predictions']!.asFlattenedList()) (s as num).toDouble(),
-      ];
-      final flat   = await out['low_res_masks']!.asFlattenedList();
-      final logits = flat is Float32List ? flat : Float32List.fromList([
-        for (final v in flat) (v as num).toDouble(),
-      ]);
+      final scores = await out['iou_predictions']!.floats();
+      final logits = await out['low_res_masks']!.floats();
       const n = _maskCells * _maskCells;
       // A cell is (4 frame px)², a frame px 1/scale photo px across.
       final cellArea = math.pow(kFrame / _maskCells / e.scale, 2).toDouble();
@@ -305,7 +302,7 @@ class HoldModel {
       for (final v in inputs.values) {
         await v.dispose();
       }
-      for (final v in out?.values ?? const <OrtValue>[]) {
+      for (final v in out?.values ?? const <ModelTensor>[]) {
         await v.dispose();
       }
     }

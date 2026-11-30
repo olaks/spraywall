@@ -26,6 +26,9 @@ fi
 
 echo "Deploying web for v$VERSION → https://olaks.github.io$BASE_HREF"
 
+# The hold model and onnxruntime-web (web/ort/), which the build bundles.
+"$ROOT/scripts/fetch_ml.sh"
+
 echo "Building web release..."
 cd "$APP_DIR"
 flutter pub get

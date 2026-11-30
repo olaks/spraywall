@@ -75,7 +75,11 @@ until a photo is encoded and wherever the model can't run. The widget tests run 
 covers its Dart side. `flutter run -d linux --release -t
 tool/hold_model_probe.dart` (or build that target and run the bundle) runs
 the model through the real runtime against the reference outlines and prints
-its IoU and timings.
+its IoU and timings. On the web the model runs on onnxruntime-web, which
+`web/index.html` loads from `web/ort/` (self-hosted, fetched by `fetch_ml.sh`)
+in a Web Worker; `lib/marks/model_runtime*.dart` call it directly there and
+the plugin elsewhere. `tool/hold_model_probe_web.dart` is the probe in a
+browser (its header says how to serve it).
 
 Shared helpers live in `test/helpers/`: `openTestDb()` (foreign keys on),
 seed builders that go through the app's own database API, `jpegFixture()`
