@@ -15,14 +15,17 @@ AppDatabase openTestDb({QueryInterceptor? interceptor}) {
 }
 
 /// A wall with its first current layout, made through the app's own API so the
-/// seed can't drift from the schema. Returns the wall's id.
+/// seed can't drift from the schema. Returns the wall's id. Made on
+/// [today], by default a fixed day early in 2026, so the tests' resets on
+/// later fixed dates keep working whatever the real date.
 Future<String> seedWall(
   AppDatabase db, {
   String     name       = 'Home wall',
   GradeScale gradeScale = GradeScale.font,
   DateTime?  today,
 }) =>
-    db.createWall(name: name, gradeScale: gradeScale, today: today);
+    db.createWall(name: name, gradeScale: gradeScale,
+        today: today ?? DateTime(2026, 1, 1));
 
 /// A wall photo added to [layoutId] through the real import, from a small
 /// generated JPEG. Returns the photo's id.
