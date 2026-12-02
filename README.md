@@ -114,7 +114,9 @@ easier to tap on a close-up. You can label and reorder photos there too.
 Tap **New problem**. The editor opens on the photo. The holds the app
 already knows on it are drawn with faint outlines: when you add a wall photo,
 the app finds its holds in the background (about half a minute on a desktop,
-longer on a phone), and every hold you mark is kept for the next problem.
+longer on a phone; they appear from the top down as it goes, and the editor
+says **Finding holds…** until it's done), and every hold you mark is kept for
+the next problem.
 
 - **Choose a role** in the palette (start, hand, foot, finish). The selected
   role is your brush.

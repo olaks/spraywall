@@ -51,6 +51,17 @@ void main() {
     expect(found, [holds[0]]);
   });
 
+  test("onRow gets each grid row's finds as the row is done", () async {
+    final rows = <(List<Outline>, int)>[];
+    await detectHolds(outlineAt, photo: photo, grid: 10,
+        onRow: (row) async => rows.add((row, asked.length)));
+    // Row 1 (y 0.15) meets the two top holds, row 6 (y 0.65) the third;
+    // each is handed over before the next row is asked about.
+    expect([for (final r in rows) r.$1], [[holds[0], holds[2]], [holds[1]]]);
+    expect(rows[0].$2, 19, reason: "row 1 past the first hold is inside it");
+    expect(rows[1].$2, inInclusiveRange(51, 70));
+  });
+
   test('stop ends it early, with what was found so far', () async {
     var n = 0;
     final found = await detectHolds(outlineAt,

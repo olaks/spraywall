@@ -341,6 +341,7 @@ class _EditorState extends ConsumerState<_Editor> {
     ref.watch(photoPixelsProvider(photo.id));
     ref.watch(modelOutlineProvider(photo.id));
     final holds  = ref.watch(holdsProvider(photo.id)).value ?? const <Hold>[];
+    final finding = ref.watch(findingHoldsProvider(photo.id)).value ?? false;
     final marked = {for (final m in _marks.marks) ?m.holdId};
     final hint     = _marks.marks.isEmpty
         ? null
@@ -424,10 +425,17 @@ class _EditorState extends ConsumerState<_Editor> {
                 },
               ),
             ),
-            if (hint != null)
+            if (hint != null || finding)
               Positioned(
                 top: 8, left: 0, right: 0,
-                child: Center(child: _Hint(hint)),
+                child: Center(child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing:      6,
+                  children: [
+                    if (hint != null) _Hint(hint),
+                    if (finding) const _Hint('Finding holds…', busy: true),
+                  ],
+                )),
               ),
           ]);
           final strip = PhotoStrip(
@@ -457,9 +465,11 @@ class _EditorState extends ConsumerState<_Editor> {
   }
 }
 
+/// A line of text over the photo; [busy] puts a spinner before it.
 class _Hint extends StatelessWidget {
   final String text;
-  const _Hint(this.text);
+  final bool   busy;
+  const _Hint(this.text, {this.busy = false});
 
   @override
   Widget build(BuildContext context) => Material(
@@ -467,7 +477,16 @@ class _Hint extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-          child: Text(text, style: const TextStyle(color: Colors.white)),
+          child: Row(mainAxisSize: MainAxisSize.min, spacing: 8, children: [
+            if (busy)
+              const SizedBox.square(
+                dimension: 12,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white),
+              ),
+            Flexible(
+                child: Text(text, style: const TextStyle(color: Colors.white))),
+          ]),
         ),
       );
 }

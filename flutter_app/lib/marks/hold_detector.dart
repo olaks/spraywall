@@ -12,8 +12,9 @@ import 'outline.dart';
 
 /// Finds the holds on the current layouts' photos in the background, one
 /// photo at a time, as they're added (and those from before, or from an old
-/// backup). A photo's finds are written in one go when it's done, dated, so
-/// it isn't done again; holds a tap made or a mark is on are left alone.
+/// backup). A photo's finds are written a grid row at a time, so they show
+/// as they come, and the photo is dated when it's done, so it isn't done
+/// again; holds a tap made or a mark is on are left alone.
 class HoldDetector {
   final AppDatabase                            db;
   final HoldModel                              model;
@@ -34,7 +35,8 @@ class HoldDetector {
     });
   }
 
-  /// Stops after the photo under way, writing nothing for it.
+  /// Stops partway through the photo under way, leaving it undated: the
+  /// next run starts it over.
   void stop() {
     _stopped = true;
     _sub?.cancel();
@@ -71,18 +73,26 @@ class HoldDetector {
         for (final h in await db.holdsOn(p.id))
           if (!h.detected) decodeOutline(h.outline)!,
       ];
-      final found = await detectHolds((at) => model.outline(e, at),
-          photo: size, known: known, stop: () => _stopped);
+      // What an earlier run left before it was stopped goes; each row's
+      // finds are written as the row is done, so they show while the rest
+      // of the photo is looked at, and the photo is dated at the end.
+      await db.clearDetectedHolds(p.id);
+      await detectHolds((at) => model.outline(e, at),
+          photo: size, known: known, stop: () => _stopped,
+          onRow: (row) async {
+            if (_stopped) return;
+            await db.addDetectedHolds(p.id, [
+              for (final o in row)
+                () {
+                  final c = enclosingCircle(o, size);
+                  return HoldsCompanion.insert(photoId: p.id,
+                      outline: encodeOutline(o), cx: c.cx, cy: c.cy, r: c.r,
+                      detected: const Value(true));
+                }(),
+            ]);
+          });
       if (_stopped) return;
-      await db.putDetectedHolds(p.id, [
-        for (final o in found)
-          () {
-            final c = enclosingCircle(o, size);
-            return HoldsCompanion.insert(photoId: p.id,
-                outline: encodeOutline(o), cx: c.cx, cy: c.cy, r: c.r,
-                detected: const Value(true));
-          }(),
-      ], on: now());
+      await db.setDetectedOn(p.id, now());
     } finally {
       await e.dispose();
     }

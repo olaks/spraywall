@@ -60,9 +60,10 @@ Manual checklist (spec: Testing Decisions):
   [ ] Outline fix-up on a phone: a selected outline's point handles are easy
       to grab without moving the whole mark; drag one, tap a midpoint to
       add one, double-tap one to remove it
-  [ ] Holds: add a wall photo; within a minute or two (longer on a phone)
-      faint outlines appear on it in the editor, and the editor stays
-      smooth while they're being found
+  [ ] Holds: add a wall photo and open the editor on it straight away:
+      "Finding holds…" shows, faint outlines appear from the top down
+      within a minute or two (longer on a phone), the label goes when
+      they're done, and the editor stays smooth meanwhile
   [ ] A tap on a faint outline marks that hold; a long press on one that
       isn't a hold deletes it, and Undo brings it back; one another
       problem marks says which and stays

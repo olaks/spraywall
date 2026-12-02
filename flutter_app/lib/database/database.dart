@@ -1061,26 +1061,41 @@ class AppDatabase extends _$AppDatabase {
       (update(wallPhotos)..where((p) => p.id.equals(photoId)))
           .write(WallPhotosCompanion(detectedOn: Value(dateStrFrom(on))));
 
+  /// Whether the photo is still waiting for the hold model to outline it,
+  /// or under way: one of [photosToDetect].
+  Stream<bool> watchPhotoToDetect(String photoId) =>
+      (_photosToDetect()..where((p) => p.id.equals(photoId)))
+          .watch()
+          .map((ps) => ps.isNotEmpty);
+
   /// Records what the hold model found on a photo by itself, on [on]: its
   /// detected holds no mark is on are replaced by [found]; holds a tap made
   /// or a mark is on stay, and a found outline mostly over one of them is
   /// left out by the caller.
   Future<void> putDetectedHolds(String photoId, List<HoldsCompanion> found,
       {required DateTime on}) => transaction(() async {
-        await (delete(holds)
-              ..where((h) =>
-                  h.photoId.equals(photoId) & h.detected &
-                  h.id.isNotInQuery(selectOnly(marks)
-                    ..addColumns([marks.holdId])
-                    ..where(marks.holdId.isNotNull()))))
-            .go();
-        await batch((b) => b.insertAll(holds, [
-              for (final f in found)
-                f.copyWith(photoId: Value(photoId), detected: const Value(true)),
-            ]));
-        await (update(wallPhotos)..where((p) => p.id.equals(photoId)))
-            .write(WallPhotosCompanion(detectedOn: Value(dateStrFrom(on))));
+        await clearDetectedHolds(photoId);
+        await addDetectedHolds(photoId, found);
+        await setDetectedOn(photoId, on);
       });
+
+  /// Removes a photo's detected holds no mark is on: where finding them
+  /// starts over.
+  Future<void> clearDetectedHolds(String photoId) => (delete(holds)
+        ..where((h) =>
+            h.photoId.equals(photoId) & h.detected &
+            h.id.isNotInQuery(selectOnly(marks)
+              ..addColumns([marks.holdId])
+              ..where(marks.holdId.isNotNull()))))
+      .go();
+
+  /// Adds some of what the hold model found on a photo, as detected holds,
+  /// while it goes on looking; [setDetectedOn] dates the photo when it's done.
+  Future<void> addDetectedHolds(String photoId, List<HoldsCompanion> found) =>
+      batch((b) => b.insertAll(holds, [
+            for (final f in found)
+              f.copyWith(photoId: Value(photoId), detected: const Value(true)),
+          ]));
 
   // ── Backups ────────────────────────────────────────────────────────────
 

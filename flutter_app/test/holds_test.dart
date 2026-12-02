@@ -112,6 +112,35 @@ void main() {
     expect(p.detectedOn, '2026-11-03');
   });
 
+  test("finding holds a row at a time: a fresh start clears an unfinished "
+      "run's detected holds, keeping marked and tapped ones; the photo is "
+      "to do until it's dated", () async {
+    await problem('Kept', [onHold(null, a)]);
+    final tapped = await db.into(db.holds).insertReturning(HoldsCompanion.insert(
+        photoId: photo, outline: b, cx: 0.4, cy: 0.4, r: 0.05));
+    HoldsCompanion found(double cx) => HoldsCompanion.insert(
+        photoId: photo, outline: b, cx: cx, cy: 0.5, r: 0.05);
+    final toDo = db.watchPhotoToDetect(photo);
+    expect(await toDo.first, isTrue);
+
+    await db.addDetectedHolds(photo, [found(0.5)]);
+    await db.addDetectedHolds(photo, [found(0.6)]);
+    expect((await db.select(db.holds).get()).where((h) => h.detected), hasLength(2));
+    expect(await toDo.first, isTrue, reason: 'not dated yet');
+
+    // Stopped there; the next run starts the photo over.
+    await db.clearDetectedHolds(photo);
+    final left = await db.select(db.holds).get();
+    expect(left, hasLength(2));
+    expect(left, contains(tapped));
+    expect(left.where((h) => h.detected), isEmpty);
+
+    await db.addDetectedHolds(photo, [found(0.7)]);
+    await db.setDetectedOn(photo, DateTime(2026, 11, 2));
+    expect(await toDo.first, isFalse);
+    expect((await db.select(db.holds).get()).where((h) => h.detected).single.cx, 0.7);
+  });
+
   test("a mark can't be on a hold of another photo", () async {
     await problem('One', [onHold(null, a)]);
     final hold  = (await db.select(db.holds).get()).single;

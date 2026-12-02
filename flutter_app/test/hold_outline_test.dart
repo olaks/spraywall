@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -353,5 +355,24 @@ void main() {
     expect(await db.select(db.holds).get(), hasLength(2));
     expect(find.textContaining('Older'), findsOneWidget);
     expect(marks(tester), isEmpty);
+  });
+
+  testApp("says it's finding holds while the photo's are still coming",
+      (tester) async {
+    final finding = StreamController<bool>();
+    addTearDown(finding.close);
+    await pumpApp(tester, db, overrides: [
+      findingHoldsProvider.overrideWith((ref, id) => finding.stream),
+    ]);
+    await goTo(tester, '/walls/$wall/problems/new');
+    expect(find.text('Finding holds…'), findsNothing);
+    finding.add(true);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Finding holds…'), findsOneWidget);
+    finding.add(false);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Finding holds…'), findsNothing);
   });
 }

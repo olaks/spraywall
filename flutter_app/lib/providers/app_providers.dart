@@ -106,6 +106,14 @@ final holdDetectorProvider = Provider<HoldDetector?>((ref) {
   return d;
 });
 
+/// Whether the background hold finder is still to do, or doing, a photo:
+/// the editor says so while the photo's holds are still coming. False
+/// without the model, where nothing finds them.
+final findingHoldsProvider = StreamProvider.autoDispose.family<bool, String>(
+    (ref, photoId) => ref.watch(holdDetectorProvider) == null
+        ? Stream.value(false)
+        : ref.watch(dbProvider).watchPhotoToDetect(photoId));
+
 /// The hold model's outline at a tap (normalised) on a photo, once it has
 /// read the photo; null until then, or without the model. Faked in tests.
 final modelOutlineProvider = Provider.autoDispose

@@ -16,19 +16,23 @@ const kDetectGrid = 32;
 /// The holds found on a photo of [photo] px: [outlineAt] asked at each grid
 /// point (normalised) not inside one of [known] or of those found so far.
 /// [stop] is checked between points, to give up early (the photo deleted,
-/// the app closing); then what was found so far is returned.
+/// the app closing); then what was found so far is returned. [onRow] gets
+/// each grid row's finds as the row is done, so they can be shown before
+/// the whole photo is.
 Future<List<Outline>> detectHolds(
   Future<Outline?> Function(Offset at) outlineAt, {
   required Size  photo,
   List<Outline>  known = const [],
   int            grid  = kDetectGrid,
   bool Function()? stop,
+  Future<void> Function(List<Outline> row)? onRow,
 }) async {
   final found = <Outline>[];
   bool inside(Offset p) =>
       known.any((o) => pointInPolygon(p, o)) ||
       found.any((o) => pointInPolygon(p, o));
   for (var gy = 0; gy < grid; gy++) {
+    final rowStart = found.length;
     for (var gx = 0; gx < grid; gx++) {
       if (stop?.call() ?? false) return found;
       final p = Offset((gx + 0.5) / grid, (gy + 0.5) / grid);
@@ -37,6 +41,7 @@ Future<List<Outline>> detectHolds(
       if (o == null || _repeats(o, [...known, ...found], photo)) continue;
       found.add(o);
     }
+    if (found.length > rowStart) await onRow?.call(found.sublist(rowStart));
   }
   return found;
 }
